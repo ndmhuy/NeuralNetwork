@@ -9,7 +9,7 @@
 > [!IMPORTANT]
 > **PROJECT SUMMARY IN 30 SECONDS**
 >
-> **What**: A from-scratch C++17 Deep Learning library (header + source), imitating PyTorch. Ported & expanded from the developer's prior [C# NeuralNetwork project](file:///Users/huynguyen/Projects/Perceptron).
+> **What**: A from-scratch C++20 Deep Learning library (header + source), imitating PyTorch. Ported & expanded from the developer's prior [C# NeuralNetwork project](file:///Users/huynguyen/Projects/Perceptron).
 > **Build**: CMake (modern). `mkdir build && cd build && cmake .. && make`.
 > **Architecture**: 6 layers — Infrastructure → Compute → Autograd → Tensor → Neural Network → User API.
 > **Namespace**: `nn` (all library code lives under `namespace nn`).
@@ -27,7 +27,7 @@
 
 ### Architecture — Ported from C# and Expanded
 
-The original C# project ([Perceptron](file:///Users/huynguyen/Projects/Perceptron)) has been faithfully translated and expanded into idiomatic C++17 with performance and design pattern focus:
+The original C# project ([Perceptron](file:///Users/huynguyen/Projects/Perceptron)) has been faithfully translated and expanded into idiomatic C++20 with performance and design pattern focus:
 
 ```
 C# Original                         C++ Target (namespace nn)
@@ -110,7 +110,7 @@ Metal Threshold:        65536 elements
 >
 > 2. **Plan Adherence**: Follow the agreed-upon plan in `implementation_plan.md`. If you need to deviate from the plan for any reason, you must inform the user and wait for approval before proceeding.
 >
-> 3. **C++ Standard & Design**: All C++ code must be written in **strict C++17**. The codebase must follow OOP principles and showcase the 13 design patterns documented in the plan.
+> 3. **C++ Standard & Design**: All C++ code must be written in **strict C++20**. The codebase must follow OOP principles and showcase the 13 design patterns documented in the plan.
 >
 > 4. **Version Control**: Make a `git commit` at every step or upon completing a task. If a Git repository does not exist in the working directory, initialize one (`git init`) before doing any work.
 >
@@ -128,14 +128,35 @@ Metal Threshold:        65536 elements
 
 | Component | Technology |
 | :--- | :--- |
-| **Language** | C++17 |
+| **Language** | C++20 |
 | **Dtype** | `float` (32-bit) — 2× faster on M1 NEON vs double |
 | **Build System** | CMake (≥ 3.16) |
 | **Testing** | Custom `main.cpp` demos + numerical gradient checks |
 | **Dependencies** | None (pure C++ stdlib + Apple system frameworks) |
 | **SIMD** | ARM NEON (`arm_neon.h`) — 4 floats per instruction |
-| **Threading** | `std::thread` + custom ThreadPool (8 cores) |
+| **Threading** | `std::jthread` + custom ThreadPool (8 cores) |
 | **GPU** | Apple Metal (optional, via Objective-C++ bridge) |
+
+---
+
+## C++20 Modern Features & Guidelines
+
+To leverage C++20 for performance, safety, and readability, follow these guidelines:
+
+1. **`std::span` (Unified contiguous views)**:
+   - Use `std::span<const float>` and `std::span<float>` (from `<span>`) to pass contiguous blocks of memory to and from computation backends (e.g., `Backend::matmul`, element-wise operations).
+   - This decouples the backend math routines from the high-level `Tensor` metadata structure, providing bounds-checked safety in debug builds without runtime overhead in release.
+
+2. **Concepts & Constraints**:
+   - Use C++20 `requires` clauses and standard/custom concepts to constrain template parameters instead of legacy SFINAE or `std::enable_if_t`.
+   - Constrain the `AlignedAllocator` and mathematical expression templates to only accept compatible numeric types or classes satisfying specific concept interfaces (e.g. `TensorExpression`).
+
+3. **`std::jthread` & Cooperative Threading**:
+   - Use `std::jthread` in `ThreadPool` instead of `std::thread`. `std::jthread` automatically signals cooperative cancellation via `std::stop_token` and auto-joins on destruction, avoiding resource leaks.
+   - Leverage C++20 thread synchronization primitives such as `std::barrier`, `std::latch`, or `atomic::wait` to coordinate worker threads without heavy mutex synchronization.
+
+4. **`std::format` (Structured Formatting)**:
+   - Use `std::format` (from `<format>`) for all logging, training progress output, and error reporting, avoiding verbose stream insertions and unsafe `printf` formatting.
 
 ---
 
@@ -412,3 +433,14 @@ The original C# implementation is at `/Users/huynguyen/Projects/Perceptron/Perce
 | `SGD.cs` (25 lines) | `SGD.hpp/.cpp` | param -= lr * grad. **Add momentum, add Optimizer base.** |
 | `DataSample.cs` (129 lines) | `DataSample.hpp` + `DataLoader.hpp/.cpp` | **Split into DataSample + DataLoader. Add Iterator.** |
 | `Program.cs` (50 lines) | `main.cpp` | Training loop demo. **Add benchmarks, pattern demos.** |
+
+---
+
+## Educational & Communication Rules
+
+> [!IMPORTANT]
+> **EDUCATIONAL CONTEXT DIRECTIVE**
+> This project is for learning and architectural exploration. When creating new foundational classes, starting a new phase, or implementing major architectural components, you MUST:
+> 1. **Explain the Architecture**: Provide a clear explanation in the chat of what the new classes are for, their roles, and how they will be implemented (including any specific patterns or technologies used).
+> 2. **Compare with C#**: Explicitly compare the new C++ approach to the former C# `Perceptron` project. Explain why the C++ approach is different (e.g., manual memory management, pointer semantics, CPU cache alignment, execution speed).
+> 3. Provide this context directly in the **chat response** for the user to read, rather than modifying documentation files unless explicitly asked.

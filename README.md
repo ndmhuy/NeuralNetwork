@@ -1,6 +1,6 @@
 # CS200 — C++ Deep Learning Library (from scratch)
 
-A high-performance, from-scratch C++17 Deep Learning library imitating PyTorch, ported and expanded from a prior C# NeuralNetwork project.
+A high-performance, from-scratch C++20 Deep Learning library imitating PyTorch, ported and expanded from a prior C# NeuralNetwork project.
 
 ## Features
 
@@ -22,7 +22,7 @@ mkdir build && cd build && cmake .. && make
 
 ## Requirements
 
-- C++17 compiler (Apple Clang 21+)
+- C++20 compiler (Apple Clang 21+)
 - CMake ≥ 3.16
 - macOS with ARM64 (Apple Silicon) for NEON SIMD
 - Xcode Metal Toolchain (optional, for GPU acceleration)

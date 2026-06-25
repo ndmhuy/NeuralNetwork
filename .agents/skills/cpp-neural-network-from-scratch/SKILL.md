@@ -1,7 +1,7 @@
 ---
 name: cpp-neural-network-from-scratch
 description: |
-  Build, extend, and debug a from-scratch C++17 Deep Learning library (namespace nn) that imitates PyTorch.
+  Build, extend, and debug a from-scratch C++20 Deep Learning library (namespace nn) that imitates PyTorch.
   Trigger when the user asks about:
     * Implementing tensor operations (matmul, transpose, reshape, view, elementwise)
     * Adding neural network layers (Linear, Conv, Dropout, BatchNorm, RNN, LSTM)

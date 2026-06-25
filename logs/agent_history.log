@@ -10,3 +10,22 @@ Summary of Changes:
 - Created class diagram (Mermaid), full SPEC (9 sections), 63-task phased checklist
 - Added computational graph / autograd engine design (GradFn nodes, reverse topological sort)
 ---
+[2026-06-25 16:22:28] Task: Phase 1 Setup
+Prompt: Start with phase 1. Create few first files (no code, leave space for me by hand) step by step that I can track the architecture
+Files Modified: CMakeLists.txt, .gitignore, AlignedAllocator.hpp, Storage.hpp, Storage.cpp, Tensor.hpp, Tensor.cpp, Backend.hpp, CPUBackend.hpp, Matrix.hpp, Vector.hpp
+Summary of Changes:
+- Initialized git repository
+- Created CMakeLists.txt and .gitignore
+- Created structural boilerplate for AlignedAllocator, Storage, Tensor, Matrix, Vector, Backend, CPUBackend with empty TODO implementations for the user
+---
+[2026-06-25 21:30:00] Task: C++20 Standard Migration
+Prompt: Bump C++ standard to C++20 across CMakeLists.txt, all artifacts, and current work.
+Files Modified: CMakeLists.txt, AGENTS.md, README.md, TASKS.md, implementation_plan.md, .agents/skills/cpp-neural-network-from-scratch/SKILL.md, prompts.md, logs/agent_history.log
+Summary of Changes:
+- Bumped CMake CXX standard from C++17 to C++20 in CMakeLists.txt
+- Updated AGENTS.md, README.md, TASKS.md, and implementation_plan.md to C++20
+- Synchronized the brain folder implementation_plan.md artifact to C++20
+- Documented C++20 guidelines in AGENTS.md (std::span, concepts, std::jthread, std::format)
+- Successfully verified build and compilation of current scaffolding under C++20 standard
+---
+

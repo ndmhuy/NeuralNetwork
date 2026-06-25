@@ -17,3 +17,10 @@
 ### Prompt 3: Architecture Approval & Artifacts
 **Keywords**: backend abstraction, learning plan, incremental, zero dependency, float, computational graph, class diagram, spec, tasks
 **Summary**: Approved architecture with: backend abstraction (Strategy pattern), incremental 4-phase learning plan, zero dependencies, float32 (benchmarked 2× faster), computational graph/autograd engine. Exported class diagram (Mermaid), full SPEC, and 63-task phased checklist.
+
+## Session 2 — Migration to C++20 (2026-06-25)
+
+### Prompt 1: C++20 Standard Upgrade
+**Keywords**: C++20 standard, migration, CMakeLists.txt, std::span, concepts, std::jthread, std::format, artifacts
+**Summary**: Migrated the entire project configuration and all documentation artifacts (AGENTS.md, README.md, TASKS.md, implementation_plan.md, SKILL.md) from C++17 to C++20. Added specific guidelines for leveraging C++20 features (concepts, std::span, std::jthread, std::format) and successfully verified compilation under Apple Clang 21+.
+

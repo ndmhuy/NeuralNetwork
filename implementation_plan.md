@@ -1,6 +1,6 @@
 # CS200 C++ Deep Learning Library — Architecture, Spec & Tasks
 
-> A from-scratch C++17 Deep Learning library (`namespace nn`) with bare-metal performance, GPU acceleration, and 13 design patterns. Ported from the [C# NeuralNetwork](file:///Users/huynguyen/Projects/Perceptron) project, expanded to follow PyTorch API conventions.
+> A from-scratch C++20 Deep Learning library (`namespace nn`) with bare-metal performance, GPU acceleration, and 13 design patterns. Ported from the [C# NeuralNetwork](file:///Users/huynguyen/Projects/Perceptron) project, expanded to follow PyTorch API conventions.
 
 ---
 
@@ -592,7 +592,7 @@ Tensor Linear::forward(const Tensor& input) {
 ### Phase 1: Core Foundation
 > **Goal**: Library compiles and trains a simple network, matching the C# demo output.
 
-- [ ] **1.1** Initialize git repo, create `CMakeLists.txt` (C++17, `add_executable`)
+- [ ] **1.1** Initialize git repo, create `CMakeLists.txt` (C++20, `add_executable`)
 - [ ] **1.2** Create `.gitignore` (build/, .DS_Store, *.o, *.dSYM)
 - [ ] **1.3** Implement `AlignedAllocator<T, 128>` in `include/nn/Core/AlignedAllocator.hpp`
 - [ ] **1.4** Implement `Storage` class (shared ref-counted storage with AlignedAllocator)
