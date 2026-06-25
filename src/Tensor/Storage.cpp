@@ -2,23 +2,12 @@
 
 namespace nn {
 
-Storage::Storage(int size) {
-    // TODO: Implement initialization
-}
+Storage::Storage(int size) : data_(size, 0.0f) {}
 
-float* Storage::data() {
-    // TODO: Return raw pointer
-    return nullptr;
-}
+float* Storage::data() { return data_.data(); }
 
-const float* Storage::data() const {
-    // TODO: Return raw const pointer
-    return nullptr;
-}
+const float* Storage::data() const { return data_.data(); }
 
-int Storage::size() const {
-    // TODO: Return size
-    return 0;
-}
+int Storage::size() const { return data_.size(); }
 
-} // namespace nn
+}  // namespace nn

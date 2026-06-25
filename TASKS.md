@@ -9,8 +9,8 @@
 
 - [x] **1.1** Initialize git repo, create `CMakeLists.txt` (C++20, `add_executable`)
 - [x] **1.2** Create `.gitignore` (build/, .DS_Store, *.o, *.dSYM)
-- [ ] **1.3** Implement `AlignedAllocator<T, 128>` in `include/nn/Core/AlignedAllocator.hpp`
-- [ ] **1.4** Implement `Storage` class (shared ref-counted storage with AlignedAllocator)
+- [x] **1.3** Implement `AlignedAllocator<T, 128>` in `include/nn/Core/AlignedAllocator.hpp`
+- [x] **1.4** Implement `Storage` class (shared ref-counted storage with AlignedAllocator)
 - [ ] **1.5** Implement `Tensor` class — constructors, shape, strides, offset, indexing, clone, reshape, view
 - [ ] **1.6** Implement `Backend` abstract interface (pure virtual add/sub/mul/div/matmul/applyFunc)
 - [ ] **1.7** Implement `CPUBackend` — scalar (non-SIMD) implementations of all Backend methods

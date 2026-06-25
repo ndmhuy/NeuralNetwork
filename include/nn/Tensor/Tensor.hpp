@@ -1,57 +1,104 @@
 #pragma once
 
 #include "nn/Tensor/Storage.hpp"
-#include <vector>
+#include <functional>
+#include <initializer_list>
 #include <memory>
+#include <vector>
 
 namespace nn {
 
-class Backend; // Forward declaration
-class GradFn;  // Forward declaration
+class Backend;  // Forward declaration
+class GradFn;   // Forward declaration
 
 class Tensor {
 public:
-    // TODO: Implement constructors
+    // ── Constructors ──
+    // Create a zero-filled tensor with the given shape
     explicit Tensor(std::vector<int> shape);
+    // Create a tensor from existing data with the given shape
     Tensor(std::vector<float> data, std::vector<int> shape);
-    
-    // Copy and Move semantics
+
+    // Copy semantics: shares Storage (Flyweight / view semantics)
     Tensor(const Tensor& other);
     Tensor& operator=(const Tensor& other);
+
+    // Move semantics
     Tensor(Tensor&& other) noexcept = default;
     Tensor& operator=(Tensor&& other) noexcept = default;
-    
+
     virtual ~Tensor() = default;
 
-    // TODO: Implement basic accessors
+    // ── Accessors ──
     int rank() const;
     int size() const;
     const std::vector<int>& shape() const;
-    
-    // TODO: Implement indexing
+    const std::vector<int>& strides() const;
+    int offset() const;
+
+    // ── N-dim indexing ──
+    // Usage: tensor({i, j, k}) accesses element at [i][j][k]
     float& operator()(std::initializer_list<int> indices);
     float operator()(std::initializer_list<int> indices) const;
 
-    // TODO: Implement reshaping and views
+    // Flat 1D access (ignores shape, directly indexes storage + offset)
+    float& flat(int i);
+    float flat(int i) const;
+
+    // ── Reshaping and views ──
     Tensor reshape(std::vector<int> newShape) const;
     Tensor view(std::vector<int> newShape) const;
     Tensor clone() const;
 
-    // TODO: Implement raw data access
+    // ── Raw data access ──
     float* rawData();
     const float* rawData() const;
+
+    // ── Element-wise operators (delegate to CPUBackend) ──
+    Tensor operator+(const Tensor& other) const;
+    Tensor operator-(const Tensor& other) const;
+    Tensor operator*(const Tensor& other) const;
+    Tensor operator*(float scalar) const;
+
+    // In-place operations (for optimizer updates)
+    Tensor& operator+=(const Tensor& other);
+    Tensor& operator-=(const Tensor& other);
+
+    // Apply a function element-wise, returning a new tensor
+    Tensor apply(std::function<float(float)> func) const;
+
+    // Fill the tensor with a constant value
+    void fill(float value);
+
+    // ── Autograd (Phase 3 placeholders) ──
+    bool requiresGrad() const { return requiresGrad_; }
+    void setRequiresGrad(bool val) { requiresGrad_ = val; }
 
 protected:
     std::shared_ptr<Storage> storage_;
     std::vector<int> shape_;
     std::vector<int> strides_;
     int offset_{0};
-    
+
     bool requiresGrad_{false};
     std::unique_ptr<Tensor> grad_;
     std::shared_ptr<GradFn> gradFn_;
-    
-    Backend* backend_{nullptr};
+
+    // Helper: compute strides from shape (row-major / C-contiguous)
+    static std::vector<int> computeStrides(const std::vector<int>& shape);
+
+    // Helper: compute total number of elements from shape
+    static int computeSize(const std::vector<int>& shape);
+
+    // Protected constructor for creating views (shared storage, custom offset/strides)
+    Tensor(std::shared_ptr<Storage> storage, std::vector<int> shape,
+           std::vector<int> strides, int offset);
 };
+
+// Free function: matrix multiplication  (dispatches to Backend)
+Tensor matmul(const Tensor& A, const Tensor& B);
+
+// Scalar * Tensor (symmetric with Tensor * scalar)
+Tensor operator*(float scalar, const Tensor& t);
 
 } // namespace nn
