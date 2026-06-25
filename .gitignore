@@ -1,0 +1,32 @@
+# Build
+build/
+cmake-build-*/
+
+# Compiled
+*.o
+*.a
+*.so
+*.dylib
+*.dSYM/
+
+# IDE
+.vscode/
+.idea/
+*.xcworkspace/
+*.xcodeproj/
+.vs/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Environment
+.env
+
+# Logs (keep structure, ignore contents except gitkeep)
+# logs/ is tracked
+
+# Temporary
+*.tmp
+*.swp
+*~

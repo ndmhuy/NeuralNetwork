@@ -1,0 +1,12 @@
+[2026-06-25 16:14:00] Task: Project Setup & Architecture
+Prompt: Create AGENTS.md, SKILL.md, architecture plan with bare-metal perf, GPU, design patterns, computational graph
+Files Modified: AGENTS.md, .agents/skills/cpp-neural-network-from-scratch/SKILL.md, implementation_plan.md, TASKS.md, README.md, prompts.md
+Summary of Changes:
+- Created AGENTS.md with full project rules, C#→C++ translation reference, 13 design patterns, coding conventions
+- Created SKILL.md for agent skill with layer/autograd/debugging recipes
+- Designed 6-layer architecture: Infrastructure → Compute → Autograd → Tensor → NN → User API
+- Benchmarked float vs double on M1: float 2× faster (matmul 10.7ms vs 22.3ms for 512²)
+- Installed Metal Toolchain (688MB) for GPU compute shader compilation
+- Created class diagram (Mermaid), full SPEC (9 sections), 63-task phased checklist
+- Added computational graph / autograd engine design (GradFn nodes, reverse topological sort)
+---
