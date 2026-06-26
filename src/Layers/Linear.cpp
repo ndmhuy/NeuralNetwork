@@ -1,4 +1,5 @@
 #include "nn/Layers/Linear.hpp"
+#include "nn/Tensor/Matrix.hpp"
 #include "nn/Compute/CPUBackend.hpp"
 #include <cmath>
 #include <random>
@@ -54,9 +55,8 @@ Tensor Linear::forward(const Tensor& input) {
     float* outPtr = output.rawData();
     const float* biasPtr = bias_.rawData();
     for (int i = 0; i < batch; ++i) {
-        for (int j = 0; j < outSize; ++j) {
-            outPtr[i * outSize + j] += biasPtr[j];
-        }
+        CPUBackend::instance().add(
+            outPtr + i * outSize, biasPtr, outPtr + i * outSize, outSize);
     }
 
     return output;
@@ -67,6 +67,11 @@ Tensor Linear::forward(const Tensor& input) {
 //   dL/dW = X^T * dL/dY
 //   dL/db = sum over batch of dL/dY
 //   dL/dX = dL/dY * W^T  (returned for previous layer)
+//
+// Optimization: uses Matrix::transpose() (zero-copy view with swapped strides)
+// instead of the old manual transpose loops. The contiguous copy needed for
+// matmul() is handled automatically by clone() inside matmul's contiguity check,
+// or we can make the input contiguous explicitly before passing to matmul.
 
 Tensor Linear::backward(const Tensor& gradOutput) {
     int batch = lastInput_.shape()[0];
@@ -74,13 +79,10 @@ Tensor Linear::backward(const Tensor& gradOutput) {
     int outSize = gradOutput.shape()[1];
 
     // dL/dW = X^T * dL/dY  [inSize x batch] * [batch x outSize] = [inSize x outSize]
-    // We need to transpose lastInput_
-    Tensor inputT({inSize, batch});
-    for (int i = 0; i < batch; ++i) {
-        for (int j = 0; j < inSize; ++j) {
-            inputT.flat(j * batch + i) = lastInput_.flat(i * inSize + j);
-        }
-    }
+    // Matrix::transpose() is zero-copy (swaps strides only).
+    // We need a contiguous copy for matmul since CPUBackend assumes row-major layout.
+    Matrix inputM = Matrix::fromTensor(lastInput_);
+    Tensor inputT = inputM.transpose().contiguous();
     weightGrad_ = matmul(inputT, gradOutput);
 
     // dL/db = sum of gradOutput along batch dimension  [1 x outSize]
@@ -88,18 +90,12 @@ Tensor Linear::backward(const Tensor& gradOutput) {
     float* bgPtr = biasGrad_.rawData();
     const float* goPtr = gradOutput.rawData();
     for (int i = 0; i < batch; ++i) {
-        for (int j = 0; j < outSize; ++j) {
-            bgPtr[j] += goPtr[i * outSize + j];
-        }
+        CPUBackend::instance().add(bgPtr, goPtr + i * outSize, bgPtr, outSize);
     }
 
     // dL/dX = dL/dY * W^T  [batch x outSize] * [outSize x inSize] = [batch x inSize]
-    Tensor weightsT({outSize, inSize});
-    for (int i = 0; i < inSize; ++i) {
-        for (int j = 0; j < outSize; ++j) {
-            weightsT.flat(j * inSize + i) = weights_.flat(i * outSize + j);
-        }
-    }
+    Matrix weightsM = Matrix::fromTensor(weights_);
+    Tensor weightsT = weightsM.transpose().contiguous();
     Tensor gradInput = matmul(gradOutput, weightsT);
 
     return gradInput;

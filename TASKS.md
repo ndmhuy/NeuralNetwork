@@ -11,17 +11,17 @@
 - [x] **1.2** Create `.gitignore` (build/, .DS_Store, *.o, *.dSYM)
 - [x] **1.3** Implement `AlignedAllocator<T, 128>` in `include/nn/Core/AlignedAllocator.hpp`
 - [x] **1.4** Implement `Storage` class (shared ref-counted storage with AlignedAllocator)
-- [ ] **1.5** Implement `Tensor` class — constructors, shape, strides, offset, indexing, clone, reshape, view
-- [ ] **1.6** Implement `Backend` abstract interface (pure virtual add/sub/mul/div/matmul/applyFunc)
-- [ ] **1.7** Implement `CPUBackend` — scalar (non-SIMD) implementations of all Backend methods
-- [ ] **1.8** Wire Tensor operators (+, -, *, /) to delegate through CPUBackend
-- [ ] **1.9** Implement `Matrix` subclass — rows, cols, transpose, identity, rowView, colView, determinant
-- [ ] **1.10** Implement `matmul()` free function (naive triple-loop, through Backend)
-- [ ] **1.11** Implement `Vector` subclass — dimension, dot product, scale, swap
-- [ ] **1.12** Implement `Layer` abstract base class (forward, backward, parameters, training flag)
-- [ ] **1.13** Implement `Linear` layer (weights, bias, Xavier init, forward, backward, parameters)
-- [ ] **1.14** Implement `Activation` layer with Factory Methods: ReLU, Sigmoid, Tanh
-- [ ] **1.15** Implement `Sequential` model (vector of unique_ptr<Layer>, forward, backward, parameters)
+- [x] **1.5** Implement `Tensor` class — constructors, shape, strides, offset, indexing, clone, reshape, view
+- [x] **1.6** Implement `Backend` abstract interface (pure virtual add/sub/mul/div/matmul/applyFunc)
+- [x] **1.7** Implement `CPUBackend` — scalar (non-SIMD) implementations of all Backend methods
+- [x] **1.8** Wire Tensor operators (+, -, *, /) to delegate through CPUBackend
+- [x] **1.9** Implement `Matrix` subclass — rows, cols, transpose, identity, rowView, colView, determinant
+- [x] **1.10** Implement `matmul()` free function (naive triple-loop, through Backend)
+- [x] **1.11** Implement `Vector` subclass — dimension, dot product, scale, swap
+- [x] **1.12** Implement `Layer` abstract base class (forward, backward, parameters, training flag)
+- [x] **1.13** Implement `Linear` layer (weights, bias, Xavier init, forward, backward, parameters)
+- [x] **1.14** Implement `Activation` layer with Factory Methods: ReLU, Sigmoid, Tanh
+- [x] **1.15** Implement `Sequential` model (vector of unique_ptr<Layer>, forward, backward, parameters)
 - [ ] **1.16** Implement `Optimizer` abstract base, `SGD` optimizer (step + zeroGrad)
 - [ ] **1.17** Implement `DataSample` and `DataLoader` (load, shuffle, index access)
 - [ ] **1.18** Implement `main.cpp` — y=x² regression demo matching C# Program.cs

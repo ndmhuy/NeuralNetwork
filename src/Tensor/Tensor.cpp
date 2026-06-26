@@ -33,33 +33,33 @@ Tensor::Tensor(std::vector<int> shape)
     : shape_(std::move(shape)),
       strides_(computeStrides(shape_)),
       offset_(0) {
-    int totalSize = computeSize(shape_);
-    storage_ = std::make_shared<Storage>(totalSize);
+    size_ = computeSize(shape_);
+    storage_ = std::make_shared<Storage>(size_);
 }
 
 Tensor::Tensor(std::vector<float> data, std::vector<int> shape)
     : shape_(std::move(shape)),
       strides_(computeStrides(shape_)),
       offset_(0) {
-    int totalSize = computeSize(shape_);
-    if (static_cast<int>(data.size()) != totalSize) {
+    size_ = computeSize(shape_);
+    if (static_cast<int>(data.size()) != size_) {
         throw std::invalid_argument("Data size does not match shape");
     }
-    storage_ = std::make_shared<Storage>(totalSize);
+    storage_ = std::make_shared<Storage>(size_);
     // Copy data into aligned storage
-    float* dst = storage_->data();
-    for (int i = 0; i < totalSize; ++i) {
-        dst[i] = data[i];
-    }
+    std::copy(data.begin(), data.end(), storage_->data());
 }
 
 // Protected view constructor
+// Note: members initialize in declaration order (storage_, shape_, strides_,
+// offset_, size_) so shape_ is valid when size_ computes from it.
 Tensor::Tensor(std::shared_ptr<Storage> storage, std::vector<int> shape,
                std::vector<int> strides, int offset)
     : storage_(std::move(storage)),
       shape_(std::move(shape)),
       strides_(std::move(strides)),
-      offset_(offset) {}
+      offset_(offset),
+      size_(computeSize(shape_)) {}
 
 // ── Copy semantics (view / shared storage) ──
 
@@ -68,6 +68,7 @@ Tensor::Tensor(const Tensor& other)
       shape_(other.shape_),
       strides_(other.strides_),
       offset_(other.offset_),
+      size_(other.size_),
       requiresGrad_(other.requiresGrad_) {
     // Note: grad_ is NOT copied (intentional — PyTorch behaviour)
 }
@@ -78,6 +79,7 @@ Tensor& Tensor::operator=(const Tensor& other) {
         shape_ = other.shape_;
         strides_ = other.strides_;
         offset_ = other.offset_;
+        size_ = other.size_;
         requiresGrad_ = other.requiresGrad_;
     }
     return *this;
@@ -90,7 +92,7 @@ int Tensor::rank() const {
 }
 
 int Tensor::size() const {
-    return computeSize(shape_);
+    return size_;  // O(1) — cached at construction, not recomputed per call
 }
 
 const std::vector<int>& Tensor::shape() const {
@@ -150,36 +152,95 @@ const float* Tensor::rawData() const {
 }
 
 // ── Reshaping and views ──
+//
+// PyTorch semantics:
+//   view()    — REQUIRES contiguous memory. Guarantees zero-copy (shared storage).
+//               Throws if the tensor is non-contiguous.
+//   reshape() — Works on BOTH contiguous and non-contiguous tensors.
+//               Returns a view if possible, copies data if not.
+//
+// This is intentionally different from the C# Perceptron which had no
+// contiguity concept — all operations copied data.
 
 Tensor Tensor::reshape(std::vector<int> newShape) const {
-    // reshape creates a new view with the same storage
     int newSize = computeSize(newShape);
-    if (newSize != size()) {
+    if (newSize != size_) {
         throw std::invalid_argument("reshape: total size must match");
     }
-    // Only works on contiguous tensors (strides == default strides)
-    auto defaultStrides = computeStrides(shape_);
-    if (strides_ != defaultStrides) {
-        throw std::runtime_error("reshape: tensor must be contiguous. Use clone() first.");
+    // If contiguous, return a zero-copy view (same as view())
+    if (isContiguous()) {
+        return Tensor(storage_, std::move(newShape), computeStrides(newShape), offset_);
+    }
+    // Non-contiguous: copy to contiguous layout, then reshape the copy.
+    // clone() always produces contiguous output, so the recursive call
+    // hits the fast path above.
+    return clone().reshape(std::move(newShape));
+}
+
+Tensor Tensor::view(std::vector<int> newShape) const {
+    // view() guarantees zero-copy — it will NOT silently allocate.
+    // This matches PyTorch: torch.Tensor.view() requires contiguous input.
+    int newSize = computeSize(newShape);
+    if (newSize != size_) {
+        throw std::invalid_argument("view: total size must match");
+    }
+    if (!isContiguous()) {
+        throw std::runtime_error(
+            "view: tensor must be contiguous. "
+            "Call .contiguous() first, or use .reshape() which handles this automatically.");
     }
     return Tensor(storage_, std::move(newShape), computeStrides(newShape), offset_);
 }
 
-Tensor Tensor::view(std::vector<int> newShape) const {
-    // view is an alias for reshape in our implementation
-    return reshape(std::move(newShape));
-}
-
 Tensor Tensor::clone() const {
-    // Deep copy: allocates new Storage and copies all data
-    int totalSize = size();
+    // Deep copy: allocates new Storage in contiguous (C-order) layout.
+    // Correctly handles non-contiguous sources (e.g., transposed views)
+    // by iterating in logical row-major order rather than physical memory order.
     Tensor result(shape_);
-    const float* src = rawData();
-    float* dst = result.rawData();
-    for (int i = 0; i < totalSize; ++i) {
-        dst[i] = src[i];
+
+    if (isContiguous()) {
+        // Fast path: contiguous memory — bulk copy via std::copy
+        std::copy(rawData(), rawData() + size_, result.rawData());
+    } else {
+        // Slow path: iterate in logical (row-major) order for strided views.
+        // This is necessary for transposed matrices where physical layout
+        // doesn't match logical element order.
+        const int r = rank();
+        float* dst = result.rawData();
+        std::vector<int> indices(r, 0);
+        for (int i = 0; i < size_; ++i) {
+            // Compute physical index from logical indices
+            int srcIdx = offset_;
+            for (int d = 0; d < r; ++d) {
+                srcIdx += indices[d] * strides_[d];
+            }
+            dst[i] = storage_->data()[srcIdx];
+
+            // Increment N-dim index in row-major (C) order: rightmost dimension first
+            for (int d = r - 1; d >= 0; --d) {
+                if (++indices[d] < shape_[d]) break;
+                indices[d] = 0;
+            }
+        }
     }
     return result;
+}
+
+// ── Contiguity checks ──
+
+bool Tensor::isContiguous() const {
+    // A tensor is contiguous if its strides match the default row-major strides
+    // for its shape. This is equivalent to PyTorch's is_contiguous().
+    // Non-contiguous examples: transposed matrices, column views.
+    return strides_ == computeStrides(shape_);
+}
+
+Tensor Tensor::contiguous() const {
+    // Returns self (shared storage) if already contiguous.
+    // Otherwise, deep-copies into contiguous layout.
+    // Matches PyTorch's tensor.contiguous() semantics.
+    if (isContiguous()) return *this;
+    return clone();
 }
 
 // ── Element-wise operators ──
@@ -187,35 +248,35 @@ Tensor Tensor::clone() const {
 
 Tensor Tensor::operator+(const Tensor& other) const {
     Tensor result(shape_);
-    CPUBackend::instance().add(rawData(), other.rawData(), result.rawData(), size());
+    CPUBackend::instance().add(rawData(), other.rawData(), result.rawData(), size_);
     return result;
 }
 
 Tensor Tensor::operator-(const Tensor& other) const {
     Tensor result(shape_);
-    CPUBackend::instance().sub(rawData(), other.rawData(), result.rawData(), size());
+    CPUBackend::instance().sub(rawData(), other.rawData(), result.rawData(), size_);
     return result;
 }
 
 Tensor Tensor::operator*(const Tensor& other) const {
     Tensor result(shape_);
-    CPUBackend::instance().mul(rawData(), other.rawData(), result.rawData(), size());
+    CPUBackend::instance().mul(rawData(), other.rawData(), result.rawData(), size_);
     return result;
 }
 
 Tensor Tensor::operator*(float scalar) const {
     Tensor result(shape_);
-    CPUBackend::instance().scalarMul(rawData(), scalar, result.rawData(), size());
+    CPUBackend::instance().scalarMul(rawData(), scalar, result.rawData(), size_);
     return result;
 }
 
 Tensor& Tensor::operator+=(const Tensor& other) {
-    CPUBackend::instance().add(rawData(), other.rawData(), rawData(), size());
+    CPUBackend::instance().add(rawData(), other.rawData(), rawData(), size_);
     return *this;
 }
 
 Tensor& Tensor::operator-=(const Tensor& other) {
-    CPUBackend::instance().sub(rawData(), other.rawData(), rawData(), size());
+    CPUBackend::instance().sub(rawData(), other.rawData(), rawData(), size_);
     return *this;
 }
 
@@ -223,17 +284,14 @@ Tensor& Tensor::operator-=(const Tensor& other) {
 
 Tensor Tensor::apply(std::function<float(float)> func) const {
     Tensor result(shape_);
-    CPUBackend::instance().applyFunc(rawData(), result.rawData(), size(), func);
+    CPUBackend::instance().applyFunc(rawData(), result.rawData(), size_, func);
     return result;
 }
 
 // ── Fill ──
 
 void Tensor::fill(float value) {
-    float* ptr = rawData();
-    for (int i = 0; i < size(); ++i) {
-        ptr[i] = value;
-    }
+    std::fill(rawData(), rawData() + size_, value);
 }
 
 // ── Free functions ──

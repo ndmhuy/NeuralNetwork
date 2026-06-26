@@ -50,6 +50,10 @@ public:
     Tensor view(std::vector<int> newShape) const;
     Tensor clone() const;
 
+    // Contiguity checks (matches PyTorch semantics)
+    bool isContiguous() const;
+    Tensor contiguous() const;
+
     // ── Raw data access ──
     float* rawData();
     const float* rawData() const;
@@ -79,6 +83,7 @@ protected:
     std::vector<int> shape_;
     std::vector<int> strides_;
     int offset_{0};
+    int size_{0};  // Cached — avoids recomputing via std::accumulate per operator call
 
     bool requiresGrad_{false};
     std::unique_ptr<Tensor> grad_;

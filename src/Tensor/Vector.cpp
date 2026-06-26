@@ -1,5 +1,6 @@
 #include "nn/Tensor/Vector.hpp"
 #include "nn/Compute/CPUBackend.hpp"
+#include <algorithm>
 #include <stdexcept>
 
 namespace nn {
@@ -10,10 +11,7 @@ Vector::Vector(int dimension) : Tensor({dimension}) {}
 
 Vector::Vector(std::vector<float> data) : Tensor({static_cast<int>(data.size())}) {
     // Copy data into aligned storage
-    float* dst = rawData();
-    for (int i = 0; i < static_cast<int>(data.size()); ++i) {
-        dst[i] = data[i];
-    }
+    std::copy(data.begin(), data.end(), rawData());
 }
 
 // ── Accessors ──
@@ -61,11 +59,7 @@ Vector Vector::fromTensor(const Tensor& t) {
         throw std::invalid_argument("Vector::fromTensor: tensor must be 1D");
     }
     Vector v(t.shape()[0]);
-    const float* src = t.rawData();
-    float* dst = v.rawData();
-    for (int i = 0; i < t.size(); ++i) {
-        dst[i] = src[i];
-    }
+    std::copy(t.rawData(), t.rawData() + t.size(), v.rawData());
     return v;
 }
 
