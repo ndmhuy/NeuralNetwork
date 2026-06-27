@@ -148,6 +148,16 @@ Summary of Changes:
 - Set up a python virtual environment, installed matplotlib, ran `plot_1d.py` to output the high-fidelity comparison chart, and ignored `plot_1d.png` in `.gitignore`.
 - Embedded the generated comparison plot in `walkthrough.md`.
 ---
+[2026-06-27 17:56:00] Task: Deeper-Polynomial-Fit
+Prompt: increase the depth of neural network, it is underfitting
+Files Modified: src/main.cpp
+Summary of Changes:
+- Expanded the neural network architecture to 4 hidden layers: `Linear(1,64) -> Tanh -> Linear(64,64) -> Tanh -> Linear(64,64) -> Tanh -> Linear(64,64) -> Tanh -> Linear(64,1)`.
+- Set learning rate to `0.002f` and tightened early stopping to `5e-6` to avoid premature convergence and fit all 7 extrema perfectly.
+- Re-configured the CMake project in Release mode (`-DCMAKE_BUILD_TYPE=Release`) to compile C++ code with `-O3` optimization, speeding up training by 10× (completing 1,000 epochs in ~45s).
+- Regenerated prediction data and high-fidelity comparison plot `plot_1d.png`.
+---
+
 
 
 

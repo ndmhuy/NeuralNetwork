@@ -311,9 +311,13 @@ static void runTrainingDemo() {
     std::cout << std::endl;
 
     // ── Step 2: Build model ──
-    // Increased model capacity to Linear(1, 64) -> Tanh -> Linear(64, 64) -> Tanh -> Linear(64, 1) for 8th-degree fit
+    // Increased model depth to 4 hidden layers: Linear(1, 64) -> Tanh -> Linear(64, 64) -> Tanh -> Linear(64, 64) -> Tanh -> Linear(64, 64) -> Tanh -> Linear(64, 1)
     nn::Sequential model;
     model.add(std::make_unique<nn::Linear>(1, 64));
+    model.add(nn::Activation::Tanh());
+    model.add(std::make_unique<nn::Linear>(64, 64));
+    model.add(nn::Activation::Tanh());
+    model.add(std::make_unique<nn::Linear>(64, 64));
     model.add(nn::Activation::Tanh());
     model.add(std::make_unique<nn::Linear>(64, 64));
     model.add(nn::Activation::Tanh());
@@ -322,7 +326,7 @@ static void runTrainingDemo() {
     auto params = model.parameters();
     int totalParams = 0;
     for (auto& [p, g] : params) totalParams += p->size();
-    std::cout << "Model: Linear(1,64) -> Tanh -> Linear(64,64) -> Tanh -> Linear(64,1)" << std::endl;
+    std::cout << "Model: Linear(1,64) -> Tanh -> Linear(64,64) -> Tanh -> Linear(64,64) -> Tanh -> Linear(64,64) -> Tanh -> Linear(64,1)" << std::endl;
     std::cout << "Total trainable parameters: " << totalParams << std::endl;
     std::cout << std::endl;
 
@@ -336,8 +340,8 @@ static void runTrainingDemo() {
     }
 
     // ── Step 3: Training loop ──
-    // SGD with learning rate 0.001 to converge on complex curve
-    nn::SGD optimizer(0.001f);
+    // SGD with learning rate 0.002 to converge on deeper complex curve
+    nn::SGD optimizer(0.002f);
     const int maxEpochs = 1000; // Increased epochs to allow multi-valley learning
     float prevLoss = 1e30f;
 
@@ -454,7 +458,7 @@ static void runTrainingDemo() {
         }
 
         // Early stopping with tighter threshold to enable convergence on 7 extrema
-        if (epoch > 1 && std::abs(prevLoss - epochLoss) < 0.0001f) {
+        if (epoch > 1 && std::abs(prevLoss - epochLoss) < 0.000005f) {
             std::cout << "  (Early stopping — loss plateau at epoch " << epoch << ")" << std::endl;
             break;
         }
