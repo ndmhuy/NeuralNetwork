@@ -6,6 +6,7 @@
 #include <csignal>
 #include <atomic>
 #include <chrono>
+#include <fstream>
 #include "nn/Core/Device.hpp"
 #include "nn/Tensor/Tensor.hpp"
 #include "nn/Tensor/Matrix.hpp"
@@ -22,6 +23,73 @@ static void handleSigInt(int) {
     g_stopTraining = true;
     std::signal(SIGINT, SIG_DFL); // Second Ctrl+C will kill immediately
 }
+
+static void printASCIIParabolaPlot(
+    const std::vector<float>& xs,
+    const std::vector<float>& trueYs,
+    const std::vector<float>& predYs
+) {
+    const int height = 20;
+    const int width = 60;
+    std::vector<std::string> grid(height, std::string(width, ' '));
+
+    // Find min/max values
+    float minX = -10.0f;
+    float maxX = 10.0f;
+    float minY = 0.0f;
+    float maxY = 100.0f; // Since y = x^2 in [-10, 10] goes from 0 to 100
+
+    // Plot true Ys and predicted Ys
+    for (size_t i = 0; i < xs.size(); ++i) {
+        float x = xs[i];
+        float ty = trueYs[i];
+        float py = predYs[i];
+
+        // Map to grid coordinates
+        int col = static_cast<int>((x - minX) / (maxX - minX) * (width - 1));
+        
+        int rowTrue = static_cast<int>((ty - minY) / (maxY - minY) * (height - 1));
+        rowTrue = height - 1 - rowTrue; // Invert y-axis for terminal print (0 is top)
+        
+        int rowPred = static_cast<int>((py - minY) / (maxY - minY) * (height - 1));
+        rowPred = height - 1 - rowPred;
+
+        if (col >= 0 && col < width) {
+            if (rowTrue >= 0 && rowTrue < height) {
+                grid[rowTrue][col] = '*';
+            }
+            if (rowPred >= 0 && rowPred < height) {
+                if (grid[rowPred][col] == '*') {
+                    grid[rowPred][col] = '@'; // Overlap
+                } else if (grid[rowPred][col] == ' ') {
+                    grid[rowPred][col] = 'x';
+                }
+            }
+        }
+    }
+
+    // Print grid
+    std::cout << "\n=== Console Function Plot (y = x^2) ===" << std::endl;
+    std::cout << "Legend: '*' = True Curve, 'x' = Predicted, '@' = Overlap" << std::endl;
+    std::cout << std::string(width + 8, '-') << std::endl;
+    for (int r = 0; r < height; ++r) {
+        // Print y-axis label for top, middle, bottom
+        if (r == 0) {
+            std::cout << " 100 | ";
+        } else if (r == height / 2) {
+            std::cout << "  50 | ";
+        } else if (r == height - 1) {
+            std::cout << "   0 | ";
+        } else {
+            std::cout << "     | ";
+        }
+        std::cout << grid[r] << std::endl;
+    }
+    std::cout << std::string(width + 8, '-') << std::endl;
+    std::cout << "       -10                          0                         10" << std::endl;
+    std::cout << std::endl;
+}
+
 
 // ── Part 1: Smoke Tests ──
 // These verify that the foundational components work correctly
@@ -203,8 +271,20 @@ static void runTrainingDemo() {
     }
     std::cout << "Generated " << numSamples << " samples of y = x^2 + noise" << std::endl;
 
-    nn::DataLoader loader(samples, 32);  // Mini-batch size = 32
-    std::cout << "DataLoader: " << loader.numBatches() << " batches of size 32" << std::endl;
+    // Shuffle the dataset first to ensure random partition
+    std::mt19937 splitGen(1337);
+    std::shuffle(samples.begin(), samples.end(), splitGen);
+
+    // Split 80% train (4000 samples) and 20% validation (1000 samples)
+    int trainSplit = static_cast<int>(numSamples * 0.8);
+    std::vector<nn::DataSample> trainSamples(samples.begin(), samples.begin() + trainSplit);
+    std::vector<nn::DataSample> valSamples(samples.begin() + trainSplit, samples.end());
+
+    nn::DataLoader trainLoader(trainSamples, 32);  // Mini-batch size = 32
+    nn::DataLoader valLoader(valSamples, 32);
+
+    std::cout << "Training set:   " << trainSamples.size() << " samples (" << trainLoader.numBatches() << " batches)" << std::endl;
+    std::cout << "Validation set: " << valSamples.size() << " samples (" << valLoader.numBatches() << " batches)" << std::endl;
     std::cout << std::endl;
 
     // ── Step 2: Build model ──
@@ -224,6 +304,15 @@ static void runTrainingDemo() {
     std::cout << "Total trainable parameters: " << totalParams << std::endl;
     std::cout << std::endl;
 
+    // Open loss CSV file
+    std::ofstream lossesFile("build/losses_1d.csv");
+    if (!lossesFile.is_open()) {
+        lossesFile.open("losses_1d.csv");
+    }
+    if (lossesFile.is_open()) {
+        lossesFile << "epoch,train_loss,val_loss\n";
+    }
+
     // ── Step 3: Training loop ──
     // SGD with learning rate 0.0001 (default from AGENTS.md)
     nn::SGD optimizer(0.0001f);
@@ -235,11 +324,11 @@ static void runTrainingDemo() {
     std::cout << std::endl;
 
     for (int epoch = 1; epoch <= maxEpochs; ++epoch) {
-        loader.shuffle();
+        trainLoader.shuffle();
         float epochLoss = 0.0f;
 
-        for (int batch = 0; batch < loader.numBatches(); ++batch) {
-            auto batchSamples = loader.getBatch(batch);
+        for (int batch = 0; batch < trainLoader.numBatches(); ++batch) {
+            auto batchSamples = trainLoader.getBatch(batch);
             int batchSize = static_cast<int>(batchSamples.size());
 
             // Build batch tensors: X [batchSize x 1], Y [batchSize x 1]
@@ -277,12 +366,43 @@ static void runTrainingDemo() {
             optimizer.zeroGrad(params);
         }
 
-        epochLoss /= loader.numBatches();
+        epochLoss /= trainLoader.numBatches();
+
+        // Calculate Validation Loss
+        float valLoss = 0.0f;
+        for (int batch = 0; batch < valLoader.numBatches(); ++batch) {
+            auto batchSamples = valLoader.getBatch(batch);
+            int batchSize = static_cast<int>(batchSamples.size());
+
+            nn::Tensor X({batchSize, 1});
+            nn::Tensor Y({batchSize, 1});
+            for (int s = 0; s < batchSize; ++s) {
+                X({s, 0}) = batchSamples[s].features.flat(0);
+                Y({s, 0}) = batchSamples[s].label.flat(0);
+            }
+
+            nn::Tensor yHat = model.forward(X);
+            nn::Tensor diff = yHat - Y;
+            float batchLoss = 0.0f;
+            for (int s = 0; s < batchSize; ++s) {
+                float d = diff.flat(s);
+                batchLoss += d * d;
+            }
+            batchLoss /= (2.0f * batchSize);
+            valLoss += batchLoss;
+        }
+        valLoss /= valLoader.numBatches();
+
+        // Write to CSV
+        if (lossesFile.is_open()) {
+            lossesFile << epoch << "," << epochLoss << "," << valLoss << "\n";
+        }
 
         // Print every 10 epochs + first + last
         if (epoch <= 5 || epoch % 10 == 0 || epoch == maxEpochs) {
             std::cout << "  Epoch " << std::setw(3) << epoch
-                      << " | MSE Loss: " << std::setw(10) << epochLoss << std::endl;
+                      << " | Train MSE: " << std::setw(10) << epochLoss
+                      << " | Val MSE: " << std::setw(10) << valLoss << std::endl;
         }
 
         // Early stopping (similar to C# check: if prevLoss - loss < 0.01)
@@ -293,6 +413,9 @@ static void runTrainingDemo() {
         prevLoss = epochLoss;
     }
 
+    if (lossesFile.is_open()) {
+        lossesFile.close();
+    }
     std::cout << std::endl;
 
     // ── Step 4: Test predictions ──
@@ -324,6 +447,37 @@ static void runTrainingDemo() {
     std::cout << std::setprecision(4);
     std::cout << "Test MSE: " << testMSE << std::endl;
     std::cout << std::endl;
+
+    // Generate predictions grid for plot
+    std::ofstream predFile("build/predictions_1d.csv");
+    if (!predFile.is_open()) {
+        predFile.open("predictions_1d.csv");
+    }
+    if (predFile.is_open()) {
+        predFile << "x,true_y,pred_y\n";
+        std::vector<float> gridXs;
+        std::vector<float> trueYs;
+        std::vector<float> predYs;
+        
+        // Generate 100 points between -10.0 and 10.0
+        for (int i = 0; i <= 100; ++i) {
+            float x = -10.0f + 20.0f * static_cast<float>(i) / 100.0f;
+            float trueY = x * x;
+            nn::Tensor xTensor({x}, {1, 1});
+            nn::Tensor pred = model.forward(xTensor);
+            float predY = pred.flat(0);
+            
+            gridXs.push_back(x);
+            trueYs.push_back(trueY);
+            predYs.push_back(predY);
+            
+            predFile << x << "," << trueY << "," << predY << "\n";
+        }
+        predFile.close();
+
+        // Print ASCII console plot!
+        printASCIIParabolaPlot(gridXs, trueYs, predYs);
+    }
 }
 
 static void runComplexRegressionDemo() {
@@ -548,7 +702,6 @@ int main() {
     std::cout << "================================================================" << std::endl;
     std::cout << std::endl;
 
-    /*
     if (!runSmokeTests()) {
         std::cerr << "Smoke tests failed! Aborting training demo." << std::endl;
         return 1;
@@ -556,11 +709,10 @@ int main() {
     std::cout << std::endl;
 
     runTrainingDemo();
-    */
     
-    runBenchmark();
+    // runBenchmark();
     
-    runComplexRegressionDemo();
+    // runComplexRegressionDemo();
 
     std::cout << "================================================================" << std::endl;
     std::cout << "   Phase 1 Complete — All systems operational" << std::endl;

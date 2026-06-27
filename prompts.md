@@ -67,3 +67,7 @@
 ### Prompt 7: Fixing Out of Memory (SIGKILL) Crash on Metal Backend
 **Keywords**: memory leak, out of memory, SIGKILL, exit code 137, fobjc-arc, compile flags
 **Summary**: Diagnosed the `zsh: killed` (exit code 137) crash at Epoch 17 during multivariable regression. Identified that without the `-fobjc-arc` compiler flag for Objective-C++ files in CMakeLists.txt, ARC was disabled, leading to a leak of all 14,040 temporary Metal buffers allocated per epoch. Added `-fobjc-arc` compiler option to `.mm` files in `CMakeLists.txt`, resolving the memory leak and keeping memory usage stable (~79 MB).
+
+### Prompt 8: 1D Parabola Regression Split and Visualization
+**Keywords**: train/validation split, validation loss, console ASCII plotter, predictions CSV, matplotlib script
+**Summary**: Implemented train/validation split (80/20) and validation loss computation in `runTrainingDemo` to check for underfitting/overfitting. Added a C++ terminal ASCII plotter rendering true vs predicted parabolas, and a zero-dependency Python script (`plot_1d.py`) exporting PNG learning curves and fitted functions.

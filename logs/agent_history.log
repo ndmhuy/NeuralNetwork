@@ -120,5 +120,16 @@ Summary of Changes:
 - Enabled Automatic Reference Counting (ARC) specifically for all .mm files in CMakeLists.txt using the `-fobjc-arc` compiler flag.
 - Verified that resident memory usage (RSS) is now completely stable (~79 MB) and training continues past epoch 20 without crash.
 ---
+[2026-06-27 17:25:00] Task: Parabola-Visualizer
+Prompt: how can I know if the model underfitting or overfitting. maybe a visualization is good
+Files Modified: src/main.cpp, plot_1d.py
+Summary of Changes:
+- Implemented an 80/20 train/validation split and validation loss tracking in `runTrainingDemo()` to analyze overfitting/underfitting.
+- Added a zero-dependency C++ console ASCII plotter `printASCIIParabolaPlot` to render true vs predicted parabolas in the terminal.
+- Exported epoch learning metrics and grid predictions to `build/losses_1d.csv` and `build/predictions_1d.csv`.
+- Created a Python script `plot_1d.py` utilizing standard `csv` parsing and `matplotlib` to render a high-fidelity learning curve and fitted function plot (`plot_1d.png`).
+- Uncommented smoke tests and the 1D training demo in `main()`, commenting out slow GPU-bound demos to keep default execution times fast and responsive (<1s).
+---
+
 
 
