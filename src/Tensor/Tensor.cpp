@@ -1,5 +1,5 @@
 #include "nn/Tensor/Tensor.hpp"
-#include "nn/Compute/CPUBackend.hpp"
+#include "nn/Core/Device.hpp"
 #include <algorithm>
 #include <numeric>
 #include <stdexcept>
@@ -167,9 +167,9 @@ Tensor Tensor::reshape(std::vector<int> newShape) const {
     if (newSize != size_) {
         throw std::invalid_argument("reshape: total size must match");
     }
-    // If contiguous, return a zero-copy view (same as view())
     if (isContiguous()) {
-        return Tensor(storage_, std::move(newShape), computeStrides(newShape), offset_);
+        std::vector<int> newStrides = computeStrides(newShape);
+        return Tensor(storage_, std::move(newShape), std::move(newStrides), offset_);
     }
     // Non-contiguous: copy to contiguous layout, then reshape the copy.
     // clone() always produces contiguous output, so the recursive call
@@ -189,7 +189,8 @@ Tensor Tensor::view(std::vector<int> newShape) const {
             "view: tensor must be contiguous. "
             "Call .contiguous() first, or use .reshape() which handles this automatically.");
     }
-    return Tensor(storage_, std::move(newShape), computeStrides(newShape), offset_);
+    std::vector<int> newStrides = computeStrides(newShape);
+    return Tensor(storage_, std::move(newShape), std::move(newStrides), offset_);
 }
 
 Tensor Tensor::clone() const {
@@ -248,35 +249,35 @@ Tensor Tensor::contiguous() const {
 
 Tensor Tensor::operator+(const Tensor& other) const {
     Tensor result(shape_);
-    CPUBackend::instance().add(rawData(), other.rawData(), result.rawData(), size_);
+    Device::activeBackend()->add(rawData(), other.rawData(), result.rawData(), size_);
     return result;
 }
 
 Tensor Tensor::operator-(const Tensor& other) const {
     Tensor result(shape_);
-    CPUBackend::instance().sub(rawData(), other.rawData(), result.rawData(), size_);
+    Device::activeBackend()->sub(rawData(), other.rawData(), result.rawData(), size_);
     return result;
 }
 
 Tensor Tensor::operator*(const Tensor& other) const {
     Tensor result(shape_);
-    CPUBackend::instance().mul(rawData(), other.rawData(), result.rawData(), size_);
+    Device::activeBackend()->mul(rawData(), other.rawData(), result.rawData(), size_);
     return result;
 }
 
 Tensor Tensor::operator*(float scalar) const {
     Tensor result(shape_);
-    CPUBackend::instance().scalarMul(rawData(), scalar, result.rawData(), size_);
+    Device::activeBackend()->scalarMul(rawData(), scalar, result.rawData(), size_);
     return result;
 }
 
 Tensor& Tensor::operator+=(const Tensor& other) {
-    CPUBackend::instance().add(rawData(), other.rawData(), rawData(), size_);
+    Device::activeBackend()->add(rawData(), other.rawData(), rawData(), size_);
     return *this;
 }
 
 Tensor& Tensor::operator-=(const Tensor& other) {
-    CPUBackend::instance().sub(rawData(), other.rawData(), rawData(), size_);
+    Device::activeBackend()->sub(rawData(), other.rawData(), rawData(), size_);
     return *this;
 }
 
@@ -284,7 +285,7 @@ Tensor& Tensor::operator-=(const Tensor& other) {
 
 Tensor Tensor::apply(std::function<float(float)> func) const {
     Tensor result(shape_);
-    CPUBackend::instance().applyFunc(rawData(), result.rawData(), size_, func);
+    Device::activeBackend()->applyFunc(rawData(), result.rawData(), size_, func);
     return result;
 }
 
@@ -309,7 +310,7 @@ Tensor matmul(const Tensor& A, const Tensor& B) {
         throw std::invalid_argument("matmul: inner dimensions must match");
     }
     Tensor C({M, N});
-    CPUBackend::instance().matmul(A.rawData(), B.rawData(), C.rawData(), M, K, N);
+    Device::activeBackend()->matmul(A.rawData(), B.rawData(), C.rawData(), M, K, N);
     return C;
 }
 

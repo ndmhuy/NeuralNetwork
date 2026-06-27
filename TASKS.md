@@ -67,7 +67,7 @@
 - [ ] **3.14** Implement `SequentialBuilder` (fluent API: `.add<Linear>(1,32).add(Activation::ReLU()).build()`)
 - [ ] **3.15** Implement `TrainingCallback` interface + `PrintLogger` + `EarlyStopping`
 - [ ] **3.16** Implement `Checkpoint` (save/load model weights to binary file)
-- [ ] **3.17** Implement `Device` enum + factory (Device::cpu(), Device::metal())
+- [x] **3.17** Implement `Device` enum + factory (Device::cpu(), Device::metal())
 - [ ] **3.18** Implement `DataLoader` iterator (`begin()`/`end()`, range-for over batches)
 - [ ] **3.19** Add `LeakyReLU(alpha)` and `Softmax` activation functions
 - [ ] **3.20** Update `main.cpp` — demo all patterns with comments identifying each one
@@ -79,14 +79,14 @@
 ## Phase 4: Metal GPU Acceleration
 > **Goal**: GPU-accelerated matrix multiplication on Apple M1. CPU vs GPU benchmark.
 
-- [ ] **4.1** Create `MetalBackend.hpp` with PIMPL pattern (hide Objective-C++ behind `struct Impl`)
-- [ ] **4.2** Create `MetalBackend.mm` — Objective-C++ bridge to Metal API
-- [ ] **4.3** Initialize Metal device, command queue, compile pipeline state
-- [ ] **4.4** Write `matmul.metal` compute shader (threadgroup tiling for shared memory)
-- [ ] **4.5** Implement `MetalBackend::matmul()` — allocate buffers, dispatch compute, read results
-- [ ] **4.6** Leverage M1 unified memory — use `MTLResourceStorageModeShared` for zero-copy
-- [ ] **4.7** Add elementwise shaders (add, mul, apply) to `ops.metal`
-- [ ] **4.8** Wire `Device::metal()` to create MetalBackend
-- [ ] **4.9** Update CMakeLists.txt — compile `.mm` files, link Metal.framework
-- [ ] **4.10** Add CPU vs GPU benchmark in `main.cpp` (sweep matrix sizes 64–2048)
-- [ ] **4.11** Git commit: `feat: Phase 4 complete — Metal GPU acceleration`
+- [x] **4.1** Create `MetalBackend.hpp` with PIMPL pattern (hide Objective-C++ behind `struct Impl`)
+- [x] **4.2** Create `MetalBackend.mm` — Objective-C++ bridge to Metal API
+- [x] **4.3** Initialize Metal device, command queue, compile pipeline state
+- [x] **4.4** Write `matmul.metal` compute shader (threadgroup tiling for shared memory)
+- [x] **4.5** Implement `MetalBackend::matmul()` — allocate buffers, dispatch compute, read results
+- [x] **4.6** Leverage M1 unified memory — use `MTLResourceStorageModeShared` for zero-copy
+- [x] **4.7** Add elementwise shaders (add, mul, apply) to `ops.metal`
+- [x] **4.8** Wire `Device::metal()` to create MetalBackend
+- [x] **4.9** Update CMakeLists.txt — compile `.mm` files, link Metal.framework
+- [x] **4.10** Add CPU vs GPU benchmark in `main.cpp` (sweep matrix sizes 64–2048)
+- [x] **4.11** Git commit: `feat: Phase 4 complete — Metal GPU acceleration`

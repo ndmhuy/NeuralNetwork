@@ -1,0 +1,295 @@
+#include <iostream>
+#include <cmath>
+#include <vector>
+#include <memory>
+#include <random>
+#include "nn/Core/AlignedAllocator.hpp"
+#include "nn/Tensor/Tensor.hpp"
+#include "nn/Tensor/Matrix.hpp"
+#include "nn/Tensor/Vector.hpp"
+#include "nn/Layers/Linear.hpp"
+#include "nn/Layers/Activation.hpp"
+#include "nn/Model/Sequential.hpp"
+#include "nn/Optim/SGD.hpp"
+
+// ── Custom Assertion Harness ──
+#define ASSERT_TRUE(cond) \
+    do { \
+        if (!(cond)) { \
+            std::cerr << "Assertion failed: " << #cond << " at " << __FILE__ << ":" << __LINE__ << std::endl; \
+            return false; \
+        } \
+    } while (0)
+
+#define ASSERT_FALSE(cond) ASSERT_TRUE(!(cond))
+
+#define ASSERT_EQ(val1, val2) \
+    do { \
+        if ((val1) != (val2)) { \
+            std::cerr << "Assertion failed: " << #val1 << " == " << #val2 \
+                      << " (Actual: " << (val1) << " vs " << (val2) << ") at " << __FILE__ << ":" << __LINE__ << std::endl; \
+            return false; \
+        } \
+    } while (0)
+
+#define ASSERT_FLOAT_EQ(val1, val2, eps) \
+    do { \
+        if (std::abs((val1) - (val2)) > (eps)) { \
+            std::cerr << "Assertion failed: |" << #val1 << " - " << #val2 << "| < " << #eps \
+                      << " (Actual: " << (val1) << " vs " << (val2) << ", Diff: " << std::abs((val1) - (val2)) \
+                      << ") at " << __FILE__ << ":" << __LINE__ << std::endl; \
+            return false; \
+        } \
+    } while (0)
+
+#define RUN_TEST(test_func) \
+    do { \
+        std::cout << "[ RUN      ] " << #test_func << std::endl; \
+        if (test_func()) { \
+            std::cout << "[       OK ] " << #test_func << std::endl; \
+        } else { \
+            std::cout << "[  FAILED  ] " << #test_func << std::endl; \
+            return 1; \
+        } \
+    } while (0)
+
+// ── Test 1: Aligned Allocator ──
+bool test_aligned_allocator() {
+    nn::AlignedAllocator<float, 128> allocator;
+    constexpr size_t numElements = 1000;
+    float* ptr = allocator.allocate(numElements);
+    ASSERT_TRUE(ptr != nullptr);
+    
+    // Check 128-byte alignment (address modulo 128 should be 0)
+    uintptr_t addr = reinterpret_cast<uintptr_t>(ptr);
+    ASSERT_EQ(addr % 128, 0u);
+
+    // Populate and verify we can read/write
+    for (size_t i = 0; i < numElements; ++i) {
+        ptr[i] = static_cast<float>(i) * 1.5f;
+    }
+    ASSERT_FLOAT_EQ(ptr[10], 15.0f, 1e-5f);
+
+    allocator.deallocate(ptr, numElements);
+    return true;
+}
+
+// ── Test 2: Tensor Basics ──
+bool test_tensor_basics() {
+    nn::Tensor t({2, 3, 4});
+    ASSERT_EQ(t.rank(), 3);
+    ASSERT_EQ(t.size(), 24);
+    ASSERT_EQ(t.shape()[0], 2);
+    ASSERT_EQ(t.shape()[1], 3);
+    ASSERT_EQ(t.shape()[2], 4);
+
+    // Fill with values
+    float val = 0.0f;
+    for (int i = 0; i < 2; ++i) {
+        for (int j = 0; j < 3; ++j) {
+            for (int k = 0; k < 4; ++k) {
+                t({i, j, k}) = val;
+                val += 1.0f;
+            }
+        }
+    }
+
+    // Verify indices
+    ASSERT_FLOAT_EQ(t({0, 0, 0}), 0.0f, 1e-5f);
+    ASSERT_FLOAT_EQ(t({0, 1, 2}), 6.0f, 1e-5f);
+    ASSERT_FLOAT_EQ(t({1, 2, 3}), 23.0f, 1e-5f);
+
+    // Test cloning (independent storage)
+    nn::Tensor cloned = t.clone();
+    ASSERT_FLOAT_EQ(cloned({1, 2, 3}), 23.0f, 1e-5f);
+    cloned({1, 2, 3}) = 99.0f;
+    ASSERT_FLOAT_EQ(t({1, 2, 3}), 23.0f, 1e-5f); // Original should remain unchanged
+
+    // Test reshaping
+    nn::Tensor reshaped = t.view({4, 6});
+    ASSERT_EQ(reshaped.rank(), 2);
+    ASSERT_EQ(reshaped.shape()[0], 4);
+    ASSERT_EQ(reshaped.shape()[1], 6);
+    ASSERT_FLOAT_EQ(reshaped({0, 0}), 0.0f, 1e-5f);
+    ASSERT_FLOAT_EQ(reshaped({1, 2}), 8.0f, 1e-5f);
+    ASSERT_FLOAT_EQ(reshaped({3, 5}), 23.0f, 1e-5f);
+
+    return true;
+}
+
+// ── Test 3: Matrix Transpose and Views ──
+bool test_matrix_operations() {
+    nn::Matrix M(2, 3);
+    M({0, 0}) = 1.0f; M({0, 1}) = 2.0f; M({0, 2}) = 3.0f;
+    M({1, 0}) = 4.0f; M({1, 1}) = 5.0f; M({1, 2}) = 6.0f;
+
+    ASSERT_EQ(M.rows(), 2);
+    ASSERT_EQ(M.cols(), 3);
+
+    // Transpose
+    nn::Matrix Mt = M.transpose();
+    ASSERT_EQ(Mt.rows(), 3);
+    ASSERT_EQ(Mt.cols(), 2);
+    ASSERT_FLOAT_EQ(Mt({0, 0}), 1.0f, 1e-5f);
+    ASSERT_FLOAT_EQ(Mt({0, 1}), 4.0f, 1e-5f);
+    ASSERT_FLOAT_EQ(Mt({1, 0}), 2.0f, 1e-5f);
+    ASSERT_FLOAT_EQ(Mt({2, 1}), 6.0f, 1e-5f);
+
+    // Double transpose should yield original matrix shape/contents
+    nn::Matrix Mtt = Mt.transpose();
+    ASSERT_EQ(Mtt.rows(), 2);
+    ASSERT_EQ(Mtt.cols(), 3);
+    ASSERT_FLOAT_EQ(Mtt({1, 2}), 6.0f, 1e-5f);
+
+    return true;
+}
+
+// ── Test 4: Vector Operations ──
+bool test_vector_operations() {
+    nn::Vector v1({1.0f, 2.0f, 3.0f});
+    nn::Vector v2({4.0f, 5.0f, 6.0f});
+
+    ASSERT_EQ(v1.dimension(), 3);
+    ASSERT_EQ(v2.dimension(), 3);
+
+    // Dot product: 1*4 + 2*5 + 3*6 = 4 + 10 + 18 = 32
+    float dotResult = nn::Vector::dot(v1, v2);
+    ASSERT_FLOAT_EQ(dotResult, 32.0f, 1e-5f);
+
+    return true;
+}
+
+// ── Test 5: Model Regression - Linear Function (y = 2x + 1) ──
+bool test_model_regression_linear() {
+    // Generate simple linear data
+    std::mt19937 gen(1337);
+    std::uniform_real_distribution<float> dist(-2.0f, 2.0f);
+
+    // Create a model: single Linear(1, 1) layer
+    nn::Sequential model;
+    model.add(std::make_unique<nn::Linear>(1, 1));
+    auto params = model.parameters();
+
+    // Optimizer
+    nn::SGD optimizer(0.05f); // Learning rate
+
+    // Train for 200 epochs (each epoch uses 50 points in mini-batches)
+    const int epochs = 100;
+    const int numSamples = 100;
+
+    float finalLoss = 0.0f;
+    for (int epoch = 0; epoch < epochs; ++epoch) {
+        finalLoss = 0.0f;
+        for (int i = 0; i < numSamples; ++i) {
+            float xVal = dist(gen);
+            float yTrue = 2.0f * xVal + 1.0f;
+
+            nn::Tensor X({xVal}, {1, 1});
+            nn::Tensor Y({yTrue}, {1, 1});
+
+            // Forward
+            nn::Tensor yPred = model.forward(X);
+
+            // MSE loss element
+            float diff = yPred.flat(0) - Y.flat(0);
+            finalLoss += diff * diff;
+
+            // Gradient: dL/dPred = yPred - Y
+            nn::Tensor grad({diff}, {1, 1});
+
+            // Backward
+            model.backward(grad);
+
+            // Step & zero
+            optimizer.step(params);
+            optimizer.zeroGrad(params);
+        }
+        finalLoss /= numSamples;
+    }
+
+    std::cout << "      Linear regression (y = 2x + 1) final loss: " << finalLoss << std::endl;
+    ASSERT_TRUE(finalLoss < 0.05f);
+
+    // Evaluate predictions at x = 3 (expected: 2*3 + 1 = 7)
+    nn::Tensor testInput({3.0f}, {1, 1});
+    nn::Tensor testPred = model.forward(testInput);
+    std::cout << "      Prediction for x=3: " << testPred.flat(0) << " (expected: 7.0)" << std::endl;
+    ASSERT_FLOAT_EQ(testPred.flat(0), 7.0f, 0.5f);
+
+    return true;
+}
+
+// ── Test 6: Model Regression - Quadratic Function (y = x^2) ──
+bool test_model_regression_quadratic() {
+    // Generate quadratic data
+    std::mt19937 gen(42);
+    std::uniform_real_distribution<float> dist(-3.0f, 3.0f);
+
+    // Create a model: Linear(1, 16) -> Tanh -> Linear(16, 1)
+    nn::Sequential model;
+    model.add(std::make_unique<nn::Linear>(1, 16));
+    model.add(nn::Activation::Tanh());
+    model.add(std::make_unique<nn::Linear>(16, 1));
+    auto params = model.parameters();
+
+    nn::SGD optimizer(0.01f);
+
+    // Train for a few epochs and verify that loss decreases
+    const int epochs = 50;
+    const int numSamples = 200;
+    float firstLoss = 0.0f;
+    float lastLoss = 0.0f;
+
+    for (int epoch = 0; epoch < epochs; ++epoch) {
+        float epochLoss = 0.0f;
+        for (int i = 0; i < numSamples; ++i) {
+            float xVal = dist(gen);
+            float yTrue = xVal * xVal;
+
+            nn::Tensor X({xVal}, {1, 1});
+            nn::Tensor Y({yTrue}, {1, 1});
+
+            nn::Tensor yPred = model.forward(X);
+
+            float diff = yPred.flat(0) - Y.flat(0);
+            epochLoss += diff * diff;
+
+            nn::Tensor grad({diff}, {1, 1});
+            model.backward(grad);
+
+            optimizer.step(params);
+            optimizer.zeroGrad(params);
+        }
+        epochLoss /= numSamples;
+
+        if (epoch == 0) firstLoss = epochLoss;
+        lastLoss = epochLoss;
+    }
+
+    std::cout << "      Quadratic regression (y = x^2) First Loss: " << firstLoss
+              << " -> Final Loss: " << lastLoss << std::endl;
+    
+    // Verify that the loss actually decreased substantially
+    ASSERT_TRUE(lastLoss < firstLoss);
+    ASSERT_TRUE(lastLoss < 8.0f); // Should fit reasonably well
+
+    return true;
+}
+
+int main() {
+    std::cout << "========================================================\n";
+    std::cout << "                NN LIBRARY UNIT TESTS                   \n";
+    std::cout << "========================================================\n";
+
+    RUN_TEST(test_aligned_allocator);
+    RUN_TEST(test_tensor_basics);
+    RUN_TEST(test_matrix_operations);
+    RUN_TEST(test_vector_operations);
+    RUN_TEST(test_model_regression_linear);
+    RUN_TEST(test_model_regression_quadratic);
+
+    std::cout << "========================================================\n";
+    std::cout << "              ALL TESTS PASSED SUCCESSFULLY!            \n";
+    std::cout << "========================================================\n";
+    return 0;
+}

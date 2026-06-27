@@ -3,8 +3,7 @@
 
 namespace nn {
 
-SGD::SGD(float lr, float momentum) : Optimizer(lr), momentum_(momentum) {
-}
+SGD::SGD(float lr, float momentum) : Optimizer(lr), momentum_(momentum) {}
 
 // ── SGD Step ──
 // In the C# Perceptron project (SGD.cs), the step was simply:
@@ -48,4 +47,4 @@ void SGD::step(const std::vector<std::pair<Tensor*, Tensor*>>& parameters) {
     }
 }
 
-} // namespace nn
+}  // namespace nn

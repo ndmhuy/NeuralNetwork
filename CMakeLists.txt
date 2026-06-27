@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(CS200_Cpp_DL LANGUAGES CXX)
+project(CS200_Cpp_DL LANGUAGES CXX OBJCXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -9,7 +9,43 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 include_directories(include)
 
 # Find all source files recursively
-file(GLOB_RECURSE SRC_FILES "src/*.cpp")
+file(GLOB_RECURSE SRC_FILES "src/*.cpp" "src/*.mm")
+file(GLOB_RECURSE METAL_FILES "src/*.metal")
 
-# Create the executable
+# Create a list of library source files (excluding main.cpp)
+set(LIB_SRC_FILES ${SRC_FILES})
+list(REMOVE_ITEM LIB_SRC_FILES "${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp")
+
+# Create the main executable
 add_executable(nn_demo ${SRC_FILES})
+
+# Enable Objective-C++
+set_source_files_properties(${SRC_FILES} PROPERTIES LANGUAGE CXX)
+foreach(file ${SRC_FILES})
+    if(file MATCHES "\\.mm$")
+        set_source_files_properties(${file} PROPERTIES LANGUAGE OBJCXX)
+    endif()
+endforeach()
+
+# Metal frameworks
+find_library(METAL_LIBRARY Metal)
+find_library(FOUNDATION_LIBRARY Foundation)
+find_library(QUARTZCORE_LIBRARY QuartzCore)
+target_link_libraries(nn_demo ${METAL_LIBRARY} ${FOUNDATION_LIBRARY} ${QUARTZCORE_LIBRARY})
+
+# Compile Metal shaders
+add_custom_command(
+    TARGET nn_demo POST_BUILD
+    COMMAND xcrun -sdk macosx metal -c ${METAL_FILES}
+    COMMAND xcrun -sdk macosx metallib *.air -o default.metallib
+    COMMAND rm *.air
+    WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+    COMMENT "Compiling Metal shaders"
+)
+
+# Create the test runner executable
+file(GLOB_RECURSE TEST_FILES "tests/*.cpp")
+if(TEST_FILES)
+    add_executable(test_runner ${LIB_SRC_FILES} ${TEST_FILES})
+    target_link_libraries(test_runner ${METAL_LIBRARY} ${FOUNDATION_LIBRARY} ${QUARTZCORE_LIBRARY})
+endif()

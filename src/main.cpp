@@ -3,6 +3,10 @@
 #include <cmath>
 #include <random>
 #include <vector>
+#include <csignal>
+#include <atomic>
+#include <chrono>
+#include "nn/Core/Device.hpp"
 #include "nn/Tensor/Tensor.hpp"
 #include "nn/Tensor/Matrix.hpp"
 #include "nn/Tensor/Vector.hpp"
@@ -12,6 +16,12 @@
 #include "nn/Optim/SGD.hpp"
 #include "nn/Data/DataSample.hpp"
 #include "nn/Data/DataLoader.hpp"
+
+std::atomic<bool> g_stopTraining{false};
+static void handleSigInt(int) {
+    g_stopTraining = true;
+    std::signal(SIGINT, SIG_DFL); // Second Ctrl+C will kill immediately
+}
 
 // ── Part 1: Smoke Tests ──
 // These verify that the foundational components work correctly
@@ -316,13 +326,229 @@ static void runTrainingDemo() {
     std::cout << std::endl;
 }
 
+static void runComplexRegressionDemo() {
+    std::cout << "\n=== Part 3: Complex 10-Variable Regression Demo ===" << std::endl;
+    std::cout << "(Function: y = sin(x0) + cos(x1) + sqrt(|x2|) + (x3*x4)/100 + log(1+|x5|) + tanh(x6) + 0.1*x7 - 0.2*x8 + 0.01*x9^2)" << std::endl;
+    std::cout << std::endl;
+
+    // ── Step 1: Generate dataset ──
+    const int numSamples = 100000;
+    std::mt19937 gen(1337);
+    std::uniform_real_distribution<float> xDist(-100.0f, 100.0f);
+    std::uniform_real_distribution<float> noiseDist(-0.1f, 0.1f);
+
+    std::vector<nn::DataSample> samples;
+    samples.reserve(numSamples);
+    for (int i = 0; i < numSamples; ++i) {
+        std::vector<float> x(10);
+        for (int j = 0; j < 10; ++j) x[j] = xDist(gen);
+
+        float y = std::sin(x[0]) 
+                + std::cos(x[1]) 
+                + std::sqrt(std::abs(x[2])) 
+                + (x[3] * x[4]) / 100.0f 
+                + std::log(1.0f + std::abs(x[5])) 
+                + std::tanh(x[6]) 
+                + 0.1f * x[7] 
+                - 0.2f * x[8] 
+                + 0.01f * x[9] * x[9] 
+                + noiseDist(gen);
+
+        samples.emplace_back(nn::Tensor(x, {1, 10}), nn::Tensor({y}, {1, 1}));
+    }
+    std::cout << "Generated " << numSamples << " samples" << std::endl;
+
+    nn::DataLoader loader(samples, 256);  // Mini-batch size = 256
+    std::cout << "DataLoader: " << loader.numBatches() << " batches of size 256" << std::endl;
+    std::cout << std::endl;
+
+    // ── Step 2: Build model ──
+    nn::Sequential model;
+    model.add(std::make_unique<nn::Linear>(10, 128));
+    model.add(nn::Activation::ReLU());
+    model.add(std::make_unique<nn::Linear>(128, 256));
+    model.add(nn::Activation::Tanh());
+    model.add(std::make_unique<nn::Linear>(256, 128));
+    model.add(nn::Activation::ReLU());
+    model.add(std::make_unique<nn::Linear>(128, 1));
+
+    auto params = model.parameters();
+    int totalParams = 0;
+    for (auto& [p, g] : params) totalParams += p->size();
+    std::cout << "Model Architecture: Linear(10,128) -> ReLU -> Linear(128,256) -> Tanh -> Linear(256,128) -> ReLU -> Linear(128,1)" << std::endl;
+    std::cout << "Total trainable parameters: " << totalParams << std::endl;
+    std::cout << std::endl;
+
+    // ── Step 3: Training loop ──
+    nn::SGD optimizer(0.00001f);
+    const int maxEpochs = 150;
+    float prevLoss = 1e30f;
+
+    // Register signal handler
+    g_stopTraining = false;
+    std::signal(SIGINT, handleSigInt);
+
+    std::cout << std::fixed << std::setprecision(4);
+    std::cout << "Training for up to " << maxEpochs << " epochs... (Press Ctrl+C to stop early)" << std::endl;
+    std::cout << std::endl;
+
+    for (int epoch = 1; epoch <= maxEpochs; ++epoch) {
+        if (g_stopTraining) {
+            std::cout << "  (Training interrupted by user at epoch " << epoch << ")" << std::endl;
+            break;
+        }
+
+        loader.shuffle();
+        float epochLoss = 0.0f;
+
+        for (int batch = 0; batch < loader.numBatches(); ++batch) {
+            if (g_stopTraining) break;
+            auto batchSamples = loader.getBatch(batch);
+            int batchSize = static_cast<int>(batchSamples.size());
+
+            nn::Tensor X({batchSize, 10});
+            nn::Tensor Y({batchSize, 1});
+            for (int s = 0; s < batchSize; ++s) {
+                for (int j = 0; j < 10; ++j) {
+                    X({s, j}) = batchSamples[s].features.flat(j);
+                }
+                Y({s, 0}) = batchSamples[s].label.flat(0);
+            }
+
+            nn::Tensor yHat = model.forward(X);
+
+            nn::Tensor diff = yHat - Y;
+            float batchLoss = 0.0f;
+            for (int s = 0; s < batchSize; ++s) {
+                float d = diff.flat(s);
+                batchLoss += d * d;
+            }
+            batchLoss /= (2.0f * batchSize);
+            epochLoss += batchLoss;
+
+            nn::Tensor grad({batchSize, 1});
+            for (int s = 0; s < batchSize; ++s) {
+                grad({s, 0}) = diff.flat(s) / static_cast<float>(batchSize);
+            }
+
+            model.backward(grad);
+            optimizer.step(params);
+            optimizer.zeroGrad(params);
+        }
+
+        epochLoss /= loader.numBatches();
+
+        if (epoch <= 5 || epoch % 10 == 0 || epoch == maxEpochs) {
+            std::cout << "  Epoch " << std::setw(3) << epoch
+                      << " | MSE Loss: " << std::setw(10) << epochLoss << std::endl;
+        }
+
+        if (epoch > 5 && std::abs(prevLoss - epochLoss) < 0.0001f) {
+            std::cout << "  (Early stopping — loss plateau at epoch " << epoch << ")" << std::endl;
+            break;
+        }
+        prevLoss = epochLoss;
+    }
+
+    std::cout << std::endl;
+
+    // ── Step 4: Test predictions ──
+    std::cout << "=== Prediction Test ===" << std::endl;
+    std::cout << std::setprecision(2);
+    std::cout << std::setw(15) << "True y"
+              << std::setw(15) << "Predicted"
+              << std::setw(12) << "Error" << std::endl;
+    std::cout << std::string(45, '-') << std::endl;
+
+    float testMSE = 0.0f;
+    std::vector<std::vector<float>> testValues = {
+        {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f},
+        {10.0f, -10.0f, 50.0f, 20.0f, -30.0f, 5.0f, -2.0f, 15.0f, -15.0f, 10.0f},
+        {-50.0f, 80.0f, 90.0f, -40.0f, 60.0f, 75.0f, 0.5f, -80.0f, 20.0f, -45.0f},
+        {90.0f, -85.0f, 10.0f, 95.0f, 90.0f, -100.0f, -0.9f, 40.0f, -30.0f, 90.0f},
+        {-99.0f, 99.0f, -99.0f, 99.0f, -99.0f, 99.0f, 1.0f, 99.0f, -99.0f, 99.0f}
+    };
+
+    for (const auto& x : testValues) {
+        float trueY = std::sin(x[0]) 
+                    + std::cos(x[1]) 
+                    + std::sqrt(std::abs(x[2])) 
+                    + (x[3] * x[4]) / 100.0f 
+                    + std::log(1.0f + std::abs(x[5])) 
+                    + std::tanh(x[6]) 
+                    + 0.1f * x[7] 
+                    - 0.2f * x[8] 
+                    + 0.01f * x[9] * x[9];
+        
+        nn::Tensor xTensor(x, {1, 10});
+        nn::Tensor pred = model.forward(xTensor);
+        float predY = pred.flat(0);
+        float error = predY - trueY;
+        testMSE += error * error;
+
+        std::cout << std::setw(15) << trueY
+                  << std::setw(15) << predY
+                  << std::setw(12) << error << std::endl;
+    }
+    testMSE /= static_cast<float>(testValues.size());
+    std::cout << std::string(45, '-') << std::endl;
+    std::cout << std::setprecision(4);
+    std::cout << "Test MSE: " << testMSE << std::endl;
+    std::cout << std::endl;
+}
+
+static void runBenchmark() {
+    std::cout << "\n=== Part 4: CPU vs GPU Benchmark ===" << std::endl;
+    int size = 512;
+    std::cout << "Matrix size: " << size << " x " << size << std::endl;
+    
+    nn::Tensor A({size, size});
+    nn::Tensor B({size, size});
+    A.fill(1.0f);
+    B.fill(2.0f);
+
+    // CPU Benchmark
+    nn::Device::setActive(nn::Device::cpu());
+    auto start = std::chrono::high_resolution_clock::now();
+    nn::Tensor C_cpu = nn::matmul(A, B);
+    auto end = std::chrono::high_resolution_clock::now();
+    std::chrono::duration<double, std::milli> cpuTime = end - start;
+    std::cout << "CPU Time: " << cpuTime.count() << " ms" << std::endl;
+
+    // Metal Benchmark
+    nn::Device::setActive(nn::Device::metal());
+    
+    // First run to warmup Metal (compile shaders etc)
+    nn::Tensor C_metal_warmup = nn::matmul(A, B);
+    
+    start = std::chrono::high_resolution_clock::now();
+    nn::Tensor C_metal = nn::matmul(A, B);
+    end = std::chrono::high_resolution_clock::now();
+    std::chrono::duration<double, std::milli> metalTime = end - start;
+    std::cout << "Metal Time: " << metalTime.count() << " ms" << std::endl;
+    
+    std::cout << "Speedup: " << cpuTime.count() / metalTime.count() << "x" << std::endl;
+    
+    // Verification
+    float diff = 0.0f;
+    for (int i = 0; i < size * size; ++i) {
+        diff += std::abs(C_cpu.flat(i) - C_metal.flat(i));
+    }
+    std::cout << "Total Difference (CPU vs Metal): " << diff << std::endl;
+    std::cout << std::endl;
+    
+    // Switch back to CPU as default
+    nn::Device::setActive(nn::Device::cpu());
+}
+
 int main() {
     std::cout << "================================================================" << std::endl;
-    std::cout << "   CS200 C++ Deep Learning Library — Phase 1 Demo" << std::endl;
+    std::cout << "   CS200 C++ Deep Learning Library — GPU Acceleration Demo" << std::endl;
     std::cout << "   Ported from C# Perceptron project" << std::endl;
     std::cout << "================================================================" << std::endl;
     std::cout << std::endl;
 
+    /*
     if (!runSmokeTests()) {
         std::cerr << "Smoke tests failed! Aborting training demo." << std::endl;
         return 1;
@@ -330,6 +556,11 @@ int main() {
     std::cout << std::endl;
 
     runTrainingDemo();
+    */
+    
+    runBenchmark();
+    
+    runComplexRegressionDemo();
 
     std::cout << "================================================================" << std::endl;
     std::cout << "   Phase 1 Complete — All systems operational" << std::endl;
