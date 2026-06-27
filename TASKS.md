@@ -22,12 +22,12 @@
 - [x] **1.13** Implement `Linear` layer (weights, bias, Xavier init, forward, backward, parameters)
 - [x] **1.14** Implement `Activation` layer with Factory Methods: ReLU, Sigmoid, Tanh
 - [x] **1.15** Implement `Sequential` model (vector of unique_ptr<Layer>, forward, backward, parameters)
-- [ ] **1.16** Implement `Optimizer` abstract base, `SGD` optimizer (step + zeroGrad)
-- [ ] **1.17** Implement `DataSample` and `DataLoader` (load, shuffle, index access)
-- [ ] **1.18** Implement `main.cpp` — y=x² regression demo matching C# Program.cs
-- [ ] **1.19** Build and test: `mkdir build && cd build && cmake .. && make && ./nn_demo`
-- [ ] **1.20** Verify training converges — loss should decrease over 200 epochs
-- [ ] **1.21** Git commit: `feat: Phase 1 complete — core foundation`
+- [x] **1.16** Implement `Optimizer` abstract base, `SGD` optimizer (step + zeroGrad)
+- [x] **1.17** Implement `DataSample` and `DataLoader` (load, shuffle, index access)
+- [x] **1.18** Implement `main.cpp` — y=x² regression demo matching C# Program.cs
+- [x] **1.19** Build and test: `mkdir build && cd build && cmake .. && make && ./nn_demo`
+- [x] **1.20** Verify training converges — loss should decrease over 200 epochs
+- [x] **1.21** Git commit: `feat: Phase 1 complete — core foundation`
 
 ---
 

@@ -29,3 +29,17 @@ Summary of Changes:
 - Successfully verified build and compilation of current scaffolding under C++20 standard
 ---
 
+[2026-06-26 15:33:00] Task: Phase1-Optimization reshape/view/size/clone
+Prompt: "fix reshape/view to match PyTorch semantics, solve size() optimization, optimize the rest for Phase 1"
+Files Modified: include/nn/Tensor/Tensor.hpp, src/Tensor/Tensor.cpp, src/Tensor/Matrix.cpp, src/Tensor/Vector.cpp, src/Layers/Linear.cpp
+Summary of Changes:
+- Cached size_ as member field in Tensor — eliminates O(rank) recomputation per operator
+- Separated reshape() (auto-copies non-contiguous) from view() (requires contiguous) to match PyTorch
+- Added isContiguous() and contiguous() methods
+- Fixed clone() for non-contiguous tensors (strided iteration in logical order)
+- Replaced scalar copy loops with std::copy/std::fill across Tensor, Matrix, Vector
+- Linear backward now uses Matrix::transpose().contiguous() instead of manual O(n²) loops
+- Linear bias operations route through CPUBackend::add() for future SIMD benefit
+- Fixed size_ not being set in Matrix::transpose(), rowView(), colView() view construction
+- All 8 smoke tests pass
+---
