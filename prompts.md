@@ -71,3 +71,7 @@
 ### Prompt 8: 1D Parabola Regression Split and Visualization
 **Keywords**: train/validation split, validation loss, console ASCII plotter, predictions CSV, matplotlib script
 **Summary**: Implemented train/validation split (80/20) and validation loss computation in `runTrainingDemo` to check for underfitting/overfitting. Added a C++ terminal ASCII plotter rendering true vs predicted parabolas, and a zero-dependency Python script (`plot_1d.py`) exporting PNG learning curves and fitted functions.
+
+### Prompt 9: Fix Early Interruption Loss Divisor Corruption
+**Keywords**: Ctrl+C early stop, batch count divisor, print corruption, validation check
+**Summary**: Diagnosed and fixed a bug where early interruption (Ctrl+C) during the training batch loops caused the epoch loss printout to show an artificially small value (e.g., 0.8 instead of 79.6) due to dividing the partial accumulated batch loss by the full batch count. Modified `main.cpp` to track the actual `batchesProcessed` count and exit the loops immediately upon SIGINT detection.

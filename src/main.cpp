@@ -324,10 +324,17 @@ static void runTrainingDemo() {
     std::cout << std::endl;
 
     for (int epoch = 1; epoch <= maxEpochs; ++epoch) {
+        if (g_stopTraining) {
+            std::cout << "  (Training interrupted by user at epoch " << epoch << ")" << std::endl;
+            break;
+        }
+
         trainLoader.shuffle();
         float epochLoss = 0.0f;
+        int trainBatchesProcessed = 0;
 
         for (int batch = 0; batch < trainLoader.numBatches(); ++batch) {
+            if (g_stopTraining) break;
             auto batchSamples = trainLoader.getBatch(batch);
             int batchSize = static_cast<int>(batchSamples.size());
 
@@ -364,13 +371,23 @@ static void runTrainingDemo() {
             // Optimizer step
             optimizer.step(params);
             optimizer.zeroGrad(params);
+            trainBatchesProcessed++;
         }
 
-        epochLoss /= trainLoader.numBatches();
+        if (g_stopTraining) {
+            std::cout << "  (Training interrupted by user at epoch " << epoch << ")" << std::endl;
+            break;
+        }
+
+        if (trainBatchesProcessed > 0) {
+            epochLoss /= trainBatchesProcessed;
+        }
 
         // Calculate Validation Loss
         float valLoss = 0.0f;
+        int valBatchesProcessed = 0;
         for (int batch = 0; batch < valLoader.numBatches(); ++batch) {
+            if (g_stopTraining) break;
             auto batchSamples = valLoader.getBatch(batch);
             int batchSize = static_cast<int>(batchSamples.size());
 
@@ -390,8 +407,17 @@ static void runTrainingDemo() {
             }
             batchLoss /= (2.0f * batchSize);
             valLoss += batchLoss;
+            valBatchesProcessed++;
         }
-        valLoss /= valLoader.numBatches();
+
+        if (g_stopTraining) {
+            std::cout << "  (Training interrupted by user at epoch " << epoch << ")" << std::endl;
+            break;
+        }
+
+        if (valBatchesProcessed > 0) {
+            valLoss /= valBatchesProcessed;
+        }
 
         // Write to CSV
         if (lossesFile.is_open()) {
@@ -555,6 +581,7 @@ static void runComplexRegressionDemo() {
 
         loader.shuffle();
         float epochLoss = 0.0f;
+        int batchesProcessed = 0;
 
         for (int batch = 0; batch < loader.numBatches(); ++batch) {
             if (g_stopTraining) break;
@@ -589,9 +616,17 @@ static void runComplexRegressionDemo() {
             model.backward(grad);
             optimizer.step(params);
             optimizer.zeroGrad(params);
+            batchesProcessed++;
         }
 
-        epochLoss /= loader.numBatches();
+        if (g_stopTraining) {
+            std::cout << "  (Training interrupted by user at epoch " << epoch << ")" << std::endl;
+            break;
+        }
+
+        if (batchesProcessed > 0) {
+            epochLoss /= batchesProcessed;
+        }
 
         // Print every epoch to diagnose training behavior
         std::cout << "  Epoch " << std::setw(3) << epoch

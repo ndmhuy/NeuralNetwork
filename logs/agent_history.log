@@ -130,6 +130,15 @@ Summary of Changes:
 - Created a Python script `plot_1d.py` utilizing standard `csv` parsing and `matplotlib` to render a high-fidelity learning curve and fitted function plot (`plot_1d.png`).
 - Uncommented smoke tests and the 1D training demo in `main()`, commenting out slow GPU-bound demos to keep default execution times fast and responsive (<1s).
 ---
+[2026-06-27 17:30:00] Task: Fix-Interruption-Divisor
+Prompt: Is it bad learning (explaining Ctrl+C drop to 0.8 MSE loss)
+Files Modified: src/main.cpp
+Summary of Changes:
+- Fixed a bug where early interruption (Ctrl+C) during the training batch loops caused the epoch loss calculation to divide the partial accumulated batch loss by the full batch count, resulting in an artificially low printed value.
+- Replaced the batch loop divider in both `runTrainingDemo` and `runComplexRegressionDemo` to use `batchesProcessed` instead of the full batch count.
+- Added a check to exit the epoch training loop immediately if `g_stopTraining` is detected, preventing corrupt printing.
+---
+
 
 
 
