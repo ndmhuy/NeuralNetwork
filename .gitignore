@@ -20,3 +20,6 @@ lib/
 
 # Clangd / IDE cache
 .cache/
+
+# Generated plot images
+plot_1d.png

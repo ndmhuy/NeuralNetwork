@@ -24,7 +24,8 @@ static void handleSigInt(int) {
     std::signal(SIGINT, SIG_DFL); // Second Ctrl+C will kill immediately
 }
 
-static void printASCIIParabolaPlot(
+static void printASCIIFunctionPlot(
+    const std::string& title,
     const std::vector<float>& xs,
     const std::vector<float>& trueYs,
     const std::vector<float>& predYs
@@ -33,11 +34,31 @@ static void printASCIIParabolaPlot(
     const int width = 60;
     std::vector<std::string> grid(height, std::string(width, ' '));
 
-    // Find min/max values
-    float minX = -10.0f;
-    float maxX = 10.0f;
-    float minY = 0.0f;
-    float maxY = 100.0f; // Since y = x^2 in [-10, 10] goes from 0 to 100
+    // Find min/max values dynamically
+    float minX = xs[0];
+    float maxX = xs[0];
+    float minY = trueYs[0];
+    float maxY = trueYs[0];
+
+    for (float x : xs) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+    }
+    for (float y : trueYs) {
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+    }
+    for (float y : predYs) {
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+    }
+
+    // Add a small margin to Y-axis
+    float yRange = maxY - minY;
+    if (yRange == 0.0f) yRange = 1.0f;
+    minY -= 0.05f * yRange;
+    maxY += 0.05f * yRange;
+    yRange = maxY - minY;
 
     // Plot true Ys and predicted Ys
     for (size_t i = 0; i < xs.size(); ++i) {
@@ -48,10 +69,10 @@ static void printASCIIParabolaPlot(
         // Map to grid coordinates
         int col = static_cast<int>((x - minX) / (maxX - minX) * (width - 1));
         
-        int rowTrue = static_cast<int>((ty - minY) / (maxY - minY) * (height - 1));
+        int rowTrue = static_cast<int>((ty - minY) / yRange * (height - 1));
         rowTrue = height - 1 - rowTrue; // Invert y-axis for terminal print (0 is top)
         
-        int rowPred = static_cast<int>((py - minY) / (maxY - minY) * (height - 1));
+        int rowPred = static_cast<int>((py - minY) / yRange * (height - 1));
         rowPred = height - 1 - rowPred;
 
         if (col >= 0 && col < width) {
@@ -69,24 +90,24 @@ static void printASCIIParabolaPlot(
     }
 
     // Print grid
-    std::cout << "\n=== Console Function Plot (y = x^2) ===" << std::endl;
+    std::cout << "\n=== Console Function Plot (" << title << ") ===" << std::endl;
     std::cout << "Legend: '*' = True Curve, 'x' = Predicted, '@' = Overlap" << std::endl;
-    std::cout << std::string(width + 8, '-') << std::endl;
+    std::cout << std::string(width + 12, '-') << std::endl;
     for (int r = 0; r < height; ++r) {
         // Print y-axis label for top, middle, bottom
-        if (r == 0) {
-            std::cout << " 100 | ";
-        } else if (r == height / 2) {
-            std::cout << "  50 | ";
-        } else if (r == height - 1) {
-            std::cout << "   0 | ";
-        } else {
-            std::cout << "     | ";
-        }
+        float val = maxY - (static_cast<float>(r) / (height - 1)) * yRange;
+        std::cout << std::setw(8) << std::fixed << std::setprecision(1) << val << " | ";
         std::cout << grid[r] << std::endl;
     }
-    std::cout << std::string(width + 8, '-') << std::endl;
-    std::cout << "       -10                          0                         10" << std::endl;
+    std::cout << std::string(width + 12, '-') << std::endl;
+    
+    // Print x-axis labels
+    std::cout << std::setw(8) << "" << "  " 
+              << std::fixed << std::setprecision(1) << minX
+              << std::string(width / 2 - 5, ' ')
+              << (minX + maxX) / 2.0f
+              << std::string(width / 2 - 5, ' ')
+              << maxX << std::endl;
     std::cout << std::endl;
 }
 
@@ -248,14 +269,11 @@ static bool runSmokeTests() {
 //   - MSE loss computed manually (formal Loss class is Phase 3)
 
 static void runTrainingDemo() {
-    std::cout << "\n=== Part 2: y = x² Regression Training Demo ===" << std::endl;
-    std::cout << "(Porting C# Perceptron Program.cs to C++)" << std::endl;
+    std::cout << "\n=== Part 2: y = 0.01x⁴ - x² + 2x + 10 Regression Training Demo ===" << std::endl;
+    std::cout << "(Porting C# Perceptron Program.cs to C++ and expanding to quartic polynomial)" << std::endl;
     std::cout << std::endl;
 
     // ── Step 1: Generate dataset ──
-    // Same as C# DatasetLoader.LoadData(5000):
-    //   x ~ Uniform(-10, 10)
-    //   y = x² + noise,  noise ~ Uniform(-1, 1)
     const int numSamples = 5000;
     std::mt19937 gen(42);  // Fixed seed for reproducibility
     std::uniform_real_distribution<float> xDist(-10.0f, 10.0f);
@@ -265,11 +283,11 @@ static void runTrainingDemo() {
     samples.reserve(numSamples);
     for (int i = 0; i < numSamples; ++i) {
         float x = xDist(gen);
-        float y = x * x + noiseDist(gen);  // y = x² + noise
+        float y = 0.01f * x * x * x * x - x * x + 2.0f * x + 10.0f + noiseDist(gen);
         // Features [1 x 1], Label [1 x 1] — 2D for matmul compatibility
         samples.emplace_back(nn::Tensor({x}, {1, 1}), nn::Tensor({y}, {1, 1}));
     }
-    std::cout << "Generated " << numSamples << " samples of y = x^2 + noise" << std::endl;
+    std::cout << "Generated " << numSamples << " samples of y = 0.01x^4 - x^2 + 2x + 10 + noise" << std::endl;
 
     // Shuffle the dataset first to ensure random partition
     std::mt19937 splitGen(1337);
@@ -288,8 +306,7 @@ static void runTrainingDemo() {
     std::cout << std::endl;
 
     // ── Step 2: Build model ──
-    // Same architecture as C# Program.cs:
-    //   Linear(1, 32) → Tanh → Linear(32, 32) → Tanh → Linear(32, 1)
+    // Linear(1, 32) → Tanh → Linear(32, 32) → Tanh → Linear(32, 1)
     nn::Sequential model;
     model.add(std::make_unique<nn::Linear>(1, 32));
     model.add(nn::Activation::Tanh());
@@ -314,8 +331,8 @@ static void runTrainingDemo() {
     }
 
     // ── Step 3: Training loop ──
-    // SGD with learning rate 0.0001 (default from AGENTS.md)
-    nn::SGD optimizer(0.0001f);
+    // SGD with learning rate 0.0005 to help quartic converge faster
+    nn::SGD optimizer(0.0005f);
     const int maxEpochs = 200;
     float prevLoss = 1e30f;
 
@@ -456,7 +473,7 @@ static void runTrainingDemo() {
     float testMSE = 0.0f;
     float testValues[] = {-5.0f, -3.0f, -1.0f, 0.0f, 1.0f, 3.0f, 5.0f, 7.0f};
     for (float x : testValues) {
-        float trueY = x * x;
+        float trueY = 0.01f * x * x * x * x - x * x + 2.0f * x + 10.0f;
         nn::Tensor xTensor({x}, {1, 1});
         nn::Tensor pred = model.forward(xTensor);
         float predY = pred.flat(0);
@@ -488,7 +505,7 @@ static void runTrainingDemo() {
         // Generate 100 points between -10.0 and 10.0
         for (int i = 0; i <= 100; ++i) {
             float x = -10.0f + 20.0f * static_cast<float>(i) / 100.0f;
-            float trueY = x * x;
+            float trueY = 0.01f * x * x * x * x - x * x + 2.0f * x + 10.0f;
             nn::Tensor xTensor({x}, {1, 1});
             nn::Tensor pred = model.forward(xTensor);
             float predY = pred.flat(0);
@@ -502,7 +519,7 @@ static void runTrainingDemo() {
         predFile.close();
 
         // Print ASCII console plot!
-        printASCIIParabolaPlot(gridXs, trueYs, predYs);
+        printASCIIFunctionPlot("y = 0.01x^4 - x^2 + 2x + 10", gridXs, trueYs, predYs);
     }
 }
 

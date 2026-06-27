@@ -75,3 +75,7 @@
 ### Prompt 9: Fix Early Interruption Loss Divisor Corruption
 **Keywords**: Ctrl+C early stop, batch count divisor, print corruption, validation check
 **Summary**: Diagnosed and fixed a bug where early interruption (Ctrl+C) during the training batch loops caused the epoch loss printout to show an artificially small value (e.g., 0.8 instead of 79.6) due to dividing the partial accumulated batch loss by the full batch count. Modified `main.cpp` to track the actual `batchesProcessed` count and exit the loops immediately upon SIGINT detection.
+
+### Prompt 10: High Degree Polynomial Fitting and Auto-scaled Plotting
+**Keywords**: quartic polynomial target, auto-scaled console plotter, double-well fit, python venv plot script
+**Summary**: Updated the 1D regression target to a quartic polynomial ($y = 0.01x^4 - x^2 + 2x + 10$), representing a complex double-well function. Replaced the hardcoded parabola console plotter with an auto-scaling `printASCIIFunctionPlot` function. Installed matplotlib in a Python virtual environment to generate and save a dual-panel visualization plot of the learning curve and polynomial fit.

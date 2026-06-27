@@ -138,6 +138,17 @@ Summary of Changes:
 - Replaced the batch loop divider in both `runTrainingDemo` and `runComplexRegressionDemo` to use `batchesProcessed` instead of the full batch count.
 - Added a check to exit the epoch training loop immediately if `g_stopTraining` is detected, preventing corrupt printing.
 ---
+[2026-06-27 17:36:00] Task: Polynomial-Fit-Visualization
+Prompt: do the recommended, give me the plot comparing to real graph when learning a complicated high degree polynomial
+Files Modified: src/main.cpp, .gitignore
+Summary of Changes:
+- Modified the 1D regression demo target to a double-well quartic polynomial ($y = 0.01x^4 - x^2 + 2x + 10$).
+- Replaced the hardcoded parabola console plotter with an auto-scaling, dynamic range printer `printASCIIFunctionPlot` to render arbitrary curves in the terminal.
+- Raised the training learning rate to `0.0005f` to help the quartic model converge efficiently within 200 epochs.
+- Set up a python virtual environment, installed matplotlib, ran `plot_1d.py` to output the high-fidelity comparison chart, and ignored `plot_1d.png` in `.gitignore`.
+- Embedded the generated comparison plot in `walkthrough.md`.
+---
+
 
 
 
