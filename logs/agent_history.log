@@ -43,3 +43,17 @@ Summary of Changes:
 - Fixed size_ not being set in Matrix::transpose(), rowView(), colView() view construction
 - All 8 smoke tests pass
 ---
+[2026-06-27 15:20:00] Task: Phase1-Completion
+Prompt: "/goal implement the rest of phase 1"
+Files Modified: include/nn/Optim/Optimizer.hpp, src/Optim/SGD.cpp, include/nn/Data/DataLoader.hpp, src/Data/DataLoader.cpp, src/main.cpp, TASKS.md, README.md, prompts.md
+Summary of Changes:
+- Implemented Optimizer::zeroGrad() — fills all gradient tensors with 0.0f
+- Implemented SGD::step() with optional momentum (lazy velocity initialization)
+- Implemented DataLoader: shuffle (Fisher-Yates), getBatch, numBatches, operator[]
+- Implemented main.cpp: 10 smoke tests + y=x² regression training demo
+- Same architecture as C# Program.cs: Linear(1,32)→Tanh→Linear(32,32)→Tanh→Linear(32,1)
+- Training converges: MSE 983 → 2.1 in 90 epochs (early stopping)
+- Test predictions within 0.5 of true values (Test MSE = 0.091)
+- Updated all documentation (README, TASKS, prompts)
+- All Phase 1 tasks now marked complete
+---
