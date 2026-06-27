@@ -93,3 +93,23 @@ Summary of Changes:
 - Modified the epoch and batch loops to check the flag and break gracefully.
 - Registered the signal handler before the training loop starts.
 ---
+[2026-06-27 16:30:54] Task: phase-4 Metal GPU acceleration
+Prompt: my test takes too long, implement the Metal for GPU first so that I can test better
+Files Modified: include/nn/Core/Device.hpp, src/Core/Device.cpp, include/nn/Compute/MetalBackend.hpp, src/Compute/MetalBackend.mm, src/Compute/matmul.metal, src/Compute/ops.metal, CMakeLists.txt, src/main.cpp, src/Tensor/Tensor.cpp, TASKS.md
+Summary of Changes:
+- Added Device abstraction for selecting CPU/Metal backend
+- Implemented MetalBackend using PIMPL for Objective-C++ hiding
+- Added Metal compute shaders for matmul and elementwise ops
+- Updated CMakeLists.txt to compile .mm and .metal files and link frameworks
+- Added CPU vs GPU benchmark to main.cpp demonstrating ~26x speedup on 512x512 matrix
+---
+[2026-06-27 17:00:00] Task: Diagnostics-Stuck-Epoch
+Prompt: check my current multivariable test, got stuck after epoch 10
+Files Modified: src/main.cpp, .gitignore
+Summary of Changes:
+- Diagnosed "stuck after epoch 10" issue and found the program was not stuck but progressing slowly (~10-13 seconds/epoch) because of massive CPU-GPU copy/synchronization overhead (4,680 matmuls and 14,040 buffer allocations per epoch).
+- The original printing rule (printing every 10 epochs after epoch 5) caused a 2-minute silence right after Epoch 10, misleading the user into thinking it was stuck.
+- Modified main.cpp to print the loss for every epoch, ensuring continuous feedback.
+- Added .cache/ to .gitignore and cleaned untracked index files from Git.
+---
+

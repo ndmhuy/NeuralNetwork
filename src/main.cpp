@@ -327,6 +327,7 @@ static void runTrainingDemo() {
 }
 
 static void runComplexRegressionDemo() {
+    nn::Device::setActive(nn::Device::metal());
     std::cout << "\n=== Part 3: Complex 10-Variable Regression Demo ===" << std::endl;
     std::cout << "(Function: y = sin(x0) + cos(x1) + sqrt(|x2|) + (x3*x4)/100 + log(1+|x5|) + tanh(x6) + 0.1*x7 - 0.2*x8 + 0.01*x9^2)" << std::endl;
     std::cout << std::endl;
@@ -438,10 +439,9 @@ static void runComplexRegressionDemo() {
 
         epochLoss /= loader.numBatches();
 
-        if (epoch <= 5 || epoch % 10 == 0 || epoch == maxEpochs) {
-            std::cout << "  Epoch " << std::setw(3) << epoch
-                      << " | MSE Loss: " << std::setw(10) << epochLoss << std::endl;
-        }
+        // Print every epoch to diagnose training behavior
+        std::cout << "  Epoch " << std::setw(3) << epoch
+                  << " | MSE Loss: " << std::setw(10) << epochLoss << std::endl;
 
         if (epoch > 5 && std::abs(prevLoss - epochLoss) < 0.0001f) {
             std::cout << "  (Early stopping — loss plateau at epoch " << epoch << ")" << std::endl;

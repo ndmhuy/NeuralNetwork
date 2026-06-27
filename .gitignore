@@ -17,3 +17,6 @@ lib/
 .idea/
 *.swp
 *.swo
+
+# Clangd / IDE cache
+.cache/

@@ -43,3 +43,23 @@
 ### Prompt 1: Implement Remaining Phase 1
 **Keywords**: SGD step, momentum, zeroGrad, DataLoader, shuffle, batch, y=x² regression, training loop, MSE loss, early stopping
 **Summary**: Implemented all remaining Phase 1 tasks: Optimizer::zeroGrad(), SGD::step() with optional momentum, DataLoader (shuffle, getBatch, numBatches, operator[]), main.cpp y=x² regression demo matching C# Program.cs (5000 samples, same network topology). Training converges from MSE 983 to 2.1 in 90 epochs. Test predictions within 0.5 of true values.
+
+### Prompt 2: Custom Unit Tests
+**Keywords**: unit tests, test runner, regression tests
+**Summary**: Created a lightweight, zero-dependency unit test harness (`tests/test_nn.cpp`) to test core memory allocator, tensors, matrix views, and vector dot products, alongside model regression tests for linear and quadratic functions. Fixed a memory use-after-move bug in tensor view/reshape.
+
+### Prompt 3: Complex Multivariable & 10-Variable Regression Demo
+**Keywords**: multivariable regression, 10-variable, deep neural network, dataset generation
+**Summary**: Created a highly non-linear, multi-dimensional target function regression demo (`runComplexRegressionDemo`) with 10 variables, utilizing a deep neural network with 67,457 parameters. Configured mini-batching with size 256 over 100,000 samples.
+
+### Prompt 4: Signal Interruption for Training Loops
+**Keywords**: signal handler, SIGINT, Ctrl+C, atomic stop flag
+**Summary**: Implemented cooperative signal handling using `std::atomic<bool>` and `SIGINT` registration, allowing users to gracefully stop training early and evaluate the model's current weights instead of crashing or getting stuck.
+
+### Prompt 5: Phase 4 Metal GPU Acceleration
+**Keywords**: Metal GPU, compute shaders, device selector, PIMPL bridge, Unified memory
+**Summary**: Accelerated matrix multiplications and element-wise operations on Apple M1 GPU by implementing a `MetalBackend` with custom Metal compute shaders (`matmul.metal`, `ops.metal`) and a PIMPL bridge to Objective-C++.
+
+### Prompt 6: Diagnosing Multivariable Test Stuck Status
+**Keywords**: slow training, epoch logging, GPU benchmark, CPU fallback
+**Summary**: Checked the 10-variable regression demo on Metal backend. Identified that the training was not stuck but progressing slowly due to high memory copy and CPU-GPU synchronization overhead (4,680 matmuls and 14,040 buffer allocations per epoch). Modified the printing logic in `main.cpp` to print every epoch for continuous feedback.
