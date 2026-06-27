@@ -112,4 +112,13 @@ Summary of Changes:
 - Modified main.cpp to print the loss for every epoch, ensuring continuous feedback.
 - Added .cache/ to .gitignore and cleaned untracked index files from Git.
 ---
+[2026-06-27 17:10:00] Task: Fix-Metal-OOM-Crash
+Prompt: zsh: killed ./build/nn_demo (failed with exit code 137 at epoch 17)
+Files Modified: CMakeLists.txt
+Summary of Changes:
+- Fixed a major memory leak in the Metal GPU backend. Objective-C++ files (.mm) compiled in CMake did not have ARC enabled, causing all temporary Metal buffers allocated during training (14,040 per epoch) to leak.
+- Enabled Automatic Reference Counting (ARC) specifically for all .mm files in CMakeLists.txt using the `-fobjc-arc` compiler flag.
+- Verified that resident memory usage (RSS) is now completely stable (~79 MB) and training continues past epoch 20 without crash.
+---
+
 

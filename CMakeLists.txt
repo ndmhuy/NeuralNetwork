@@ -24,6 +24,7 @@ set_source_files_properties(${SRC_FILES} PROPERTIES LANGUAGE CXX)
 foreach(file ${SRC_FILES})
     if(file MATCHES "\\.mm$")
         set_source_files_properties(${file} PROPERTIES LANGUAGE OBJCXX)
+        set_source_files_properties(${file} PROPERTIES COMPILE_FLAGS "-fobjc-arc")
     endif()
 endforeach()
 
