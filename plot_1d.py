@@ -33,11 +33,18 @@ def main():
     xs = []
     true_ys = []
     pred_ys = []
+    true_y_label = 'Target function'
     with open(preds_path, mode='r') as f:
         reader = csv.DictReader(f)
+        # Find column name that starts with true_y
+        true_y_col = next((col for col in reader.fieldnames if col.startswith('true_y')), 'true_y')
+        if '(' in true_y_col and ')' in true_y_col:
+            formula = true_y_col.split('(')[1].split(')')[0]
+            true_y_label = f"Target: {formula}"
+            
         for row in reader:
             xs.append(float(row['x']))
-            true_ys.append(float(row['true_y']))
+            true_ys.append(float(row[true_y_col]))
             pred_ys.append(float(row['pred_y']))
 
     # Setup plot
@@ -58,7 +65,7 @@ def main():
         ax1.set_ylabel('Loss (Log Scale)', fontsize=12)
 
     # 2. Plot Function Curve Fit
-    ax2.plot(xs, true_ys, label='Target function ($y=x^2$)', color='#2ca02c', linewidth=2.5)
+    ax2.plot(xs, true_ys, label=true_y_label, color='#2ca02c', linewidth=2.5)
     ax2.scatter(xs, pred_ys, label='Model Predictions', color='#d62728', marker='o', s=15, alpha=0.8)
     ax2.set_title('Model Generalization Fit', fontsize=14, fontweight='bold')
     ax2.set_xlabel('x', fontsize=12)
