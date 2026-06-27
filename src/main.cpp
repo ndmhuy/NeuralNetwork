@@ -307,22 +307,22 @@ static void runTrainingDemo() {
     std::cout << std::endl;
 
     // ── Step 2: Build model ──
-    // Linear(1, 64) -> Tanh -> Linear(64, 64) -> Tanh -> Linear(64, 64) -> Tanh -> Linear(64, 64) -> Tanh -> Linear(64, 1)
+    // Linear(1, 32) -> Tanh -> Linear(32, 32) -> Tanh -> Linear(32, 32) -> Tanh -> Linear(32, 32) -> Tanh -> Linear(32, 1)
     nn::Sequential model;
-    model.add(std::make_unique<nn::Linear>(1, 64));
+    model.add(std::make_unique<nn::Linear>(1, 32));
     model.add(nn::Activation::Tanh());
-    model.add(std::make_unique<nn::Linear>(64, 64));
+    model.add(std::make_unique<nn::Linear>(32, 32));
     model.add(nn::Activation::Tanh());
-    model.add(std::make_unique<nn::Linear>(64, 64));
+    model.add(std::make_unique<nn::Linear>(32, 32));
     model.add(nn::Activation::Tanh());
-    model.add(std::make_unique<nn::Linear>(64, 64));
+    model.add(std::make_unique<nn::Linear>(32, 32));
     model.add(nn::Activation::Tanh());
-    model.add(std::make_unique<nn::Linear>(64, 1));
+    model.add(std::make_unique<nn::Linear>(32, 1));
 
     auto params = model.parameters();
     int totalParams = 0;
     for (auto& [p, g] : params) totalParams += p->size();
-    std::cout << "Model: Linear(1,64) -> Tanh -> Linear(64,64) -> Tanh -> Linear(64,64) -> Tanh -> Linear(64,64) -> Tanh -> Linear(64,1)" << std::endl;
+    std::cout << "Model: Linear(1,32) -> Tanh -> Linear(32,32) -> Tanh -> Linear(32,32) -> Tanh -> Linear(32,32) -> Tanh -> Linear(32,1)" << std::endl;
     std::cout << "Total trainable parameters: " << totalParams << std::endl;
     std::cout << std::endl;
 

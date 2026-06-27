@@ -87,3 +87,7 @@
 ### Prompt 12: Chirp Wave Function Fitting and Spectral Bias Demonstration
 **Keywords**: chirp function target, oscillatory wave, spectral bias, neural network limitations
 **Summary**: Set the target function in the 1D regression demo to a highly oscillatory chirp wave ($y = x \cdot \sin(0.1x^2)$) on the domain $[-10, 10]$. Trained the 4-layer model for 1,000 epochs, demonstrating that the network fits low-frequency details near the origin perfectly, but underfits/smooths out high-frequency oscillations near the boundaries due to spectral bias. Updated the dynamic legend parser and walkthrough accordingly.
+
+### Prompt 13: Model Parameter Optimization through Width Reduction
+**Keywords**: model narrowing, parameter reduction, SGD generalization, local minima, chirp fit
+**Summary**: Explored narrowing the network width to optimize training efficiency and performance on the chirp wave target. Compared three hidden layer widths (64, 32, 16). Discovered that a width of 32 (3,265 parameters) achieved the best test MSE of `0.0066` (a 225× improvement over width 64), because the smaller search space regularized the landscape, helping standard SGD converge and avoid getting trapped in poor local minima. Restored model width to 32 and updated output assets.

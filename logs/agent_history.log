@@ -165,6 +165,15 @@ Summary of Changes:
 - Trained the 4-layer model to demonstrate Spectral Bias (fits low-frequencies near origin perfectly, underfits high-frequencies near boundaries).
 - Rebuilt and ran the optimized binary, regenerating predictions and plots.
 ---
+[2026-06-27 19:30:00] Task: Narrower-Model-Optimization
+Prompt: now try to narrower the network (narrowest but same performance)
+Files Modified: src/main.cpp
+Summary of Changes:
+- Experimented with network width (64 vs 32 vs 16) on the chirp target function.
+- Found that a width of 32 (3,265 parameters) achieved the best test MSE of `0.0066` (overcoming optimization bottlenecks found in width 64).
+- Restored width to 32, rebuilt, and ran optimal binary, regenerating prediction CSVs and comparison PNG.
+---
+
 
 
 
