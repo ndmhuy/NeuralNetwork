@@ -269,30 +269,26 @@ static bool runSmokeTests() {
 //   - MSE loss computed manually (formal Loss class is Phase 3)
 
 static void runTrainingDemo() {
-    std::cout << "\n=== Part 2: y = 10⁻⁴(1.25x⁸ - 75x⁶ + 1410x⁴ - 8000x²) Regression Training Demo ===" << std::endl;
-    std::cout << "(Porting C# Perceptron Program.cs to C++ and expanding to 8th-degree polynomial with 7 extrema in [-6, 6])" << std::endl;
+    std::cout << "\n=== Part 2: y = x·sin(0.1x²) Chirp Regression Training Demo ===" << std::endl;
+    std::cout << "(Porting C# Perceptron Program.cs to C++ and expanding to highly oscillatory chirp wave in [-10, 10])" << std::endl;
     std::cout << std::endl;
 
     // ── Step 1: Generate dataset ──
     const int numSamples = 5000;
     std::mt19937 gen(42);  // Fixed seed for reproducibility
-    std::uniform_real_distribution<float> xDist(-6.0f, 6.0f);
-    std::uniform_real_distribution<float> noiseDist(-0.1f, 0.1f); // Smaller noise for high-degree curve
+    std::uniform_real_distribution<float> xDist(-10.0f, 10.0f);
+    std::uniform_real_distribution<float> noiseDist(-0.1f, 0.1f); // Low noise to highlight functional fit
 
     std::vector<nn::DataSample> samples;
     samples.reserve(numSamples);
     for (int i = 0; i < numSamples; ++i) {
         float x = xDist(gen);
-        float x2 = x * x;
-        float x4 = x2 * x2;
-        float x6 = x4 * x2;
-        float x8 = x4 * x4;
-        float y = 0.0001f * (1.25f * x8 - 75.0f * x6 + 1410.0f * x4 - 8000.0f * x2) + noiseDist(gen);
+        float y = x * std::sin(0.1f * x * x) + noiseDist(gen);
         
         // Features [1 x 1], Label [1 x 1] — 2D for matmul compatibility
         samples.emplace_back(nn::Tensor({x}, {1, 1}), nn::Tensor({y}, {1, 1}));
     }
-    std::cout << "Generated " << numSamples << " samples of y = 10^-4 * (1.25x^8 - 75x^6 + 1410x^4 - 8000x^2) + noise" << std::endl;
+    std::cout << "Generated " << numSamples << " samples of y = x * sin(0.1x^2) + noise" << std::endl;
 
     // Shuffle the dataset first to ensure random partition
     std::mt19937 splitGen(1337);
@@ -311,7 +307,7 @@ static void runTrainingDemo() {
     std::cout << std::endl;
 
     // ── Step 2: Build model ──
-    // Increased model depth to 4 hidden layers: Linear(1, 64) -> Tanh -> Linear(64, 64) -> Tanh -> Linear(64, 64) -> Tanh -> Linear(64, 64) -> Tanh -> Linear(64, 1)
+    // Linear(1, 64) -> Tanh -> Linear(64, 64) -> Tanh -> Linear(64, 64) -> Tanh -> Linear(64, 64) -> Tanh -> Linear(64, 1)
     nn::Sequential model;
     model.add(std::make_unique<nn::Linear>(1, 64));
     model.add(nn::Activation::Tanh());
@@ -340,9 +336,9 @@ static void runTrainingDemo() {
     }
 
     // ── Step 3: Training loop ──
-    // SGD with learning rate 0.002 to converge on deeper complex curve
-    nn::SGD optimizer(0.002f);
-    const int maxEpochs = 1000; // Increased epochs to allow multi-valley learning
+    // SGD with learning rate 0.003 for rapid convergence
+    nn::SGD optimizer(0.003f);
+    const int maxEpochs = 1000;
     float prevLoss = 1e30f;
 
     std::cout << std::fixed << std::setprecision(4);
@@ -457,7 +453,7 @@ static void runTrainingDemo() {
                       << " | Val MSE: " << std::setw(10) << valLoss << std::endl;
         }
 
-        // Early stopping with tighter threshold to enable convergence on 7 extrema
+        // Early stopping with tight threshold to enable high frequency convergence
         if (epoch > 1 && std::abs(prevLoss - epochLoss) < 0.000005f) {
             std::cout << "  (Early stopping — loss plateau at epoch " << epoch << ")" << std::endl;
             break;
@@ -480,13 +476,9 @@ static void runTrainingDemo() {
     std::cout << std::string(42, '-') << std::endl;
 
     float testMSE = 0.0f;
-    float testValues[] = {-5.5f, -4.5f, -3.0f, -1.0f, 0.0f, 1.0f, 3.0f, 4.5f, 5.5f};
+    float testValues[] = {-9.0f, -6.0f, -3.0f, -1.0f, 0.0f, 1.0f, 3.0f, 6.0f, 9.0f};
     for (float x : testValues) {
-        float x2 = x * x;
-        float x4 = x2 * x2;
-        float x6 = x4 * x2;
-        float x8 = x4 * x4;
-        float trueY = 0.0001f * (1.25f * x8 - 75.0f * x6 + 1410.0f * x4 - 8000.0f * x2);
+        float trueY = x * std::sin(0.1f * x * x);
         
         nn::Tensor xTensor({x}, {1, 1});
         nn::Tensor pred = model.forward(xTensor);
@@ -511,19 +503,15 @@ static void runTrainingDemo() {
         predFile.open("predictions_1d.csv");
     }
     if (predFile.is_open()) {
-        predFile << "x,true_y (10^{-4}(1.25x^8 - 75x^6 + 1410x^4 - 8000x^2)),pred_y\n";
+        predFile << "x,true_y (x*sin(0.1x^2)),pred_y\n";
         std::vector<float> gridXs;
         std::vector<float> trueYs;
         std::vector<float> predYs;
         
-        // Generate 100 points between -6.0 and 6.0 (domain range)
+        // Generate 100 points between -10.0 and 10.0
         for (int i = 0; i <= 100; ++i) {
-            float x = -6.0f + 12.0f * static_cast<float>(i) / 100.0f;
-            float x2 = x * x;
-            float x4 = x2 * x2;
-            float x6 = x4 * x2;
-            float x8 = x4 * x4;
-            float trueY = 0.0001f * (1.25f * x8 - 75.0f * x6 + 1410.0f * x4 - 8000.0f * x2);
+            float x = -10.0f + 20.0f * static_cast<float>(i) / 100.0f;
+            float trueY = x * std::sin(0.1f * x * x);
             
             nn::Tensor xTensor({x}, {1, 1});
             nn::Tensor pred = model.forward(xTensor);
@@ -538,7 +526,7 @@ static void runTrainingDemo() {
         predFile.close();
 
         // Print ASCII console plot!
-        printASCIIFunctionPlot("y = 10^-4 * (1.25x^8 - 75x^6 + 1410x^4 - 8000x^2)", gridXs, trueYs, predYs);
+        printASCIIFunctionPlot("y = x * sin(0.1x^2)", gridXs, trueYs, predYs);
     }
 }
 

@@ -157,6 +157,15 @@ Summary of Changes:
 - Re-configured the CMake project in Release mode (`-DCMAKE_BUILD_TYPE=Release`) to compile C++ code with `-O3` optimization, speeding up training by 10× (completing 1,000 epochs in ~45s).
 - Regenerated prediction data and high-fidelity comparison plot `plot_1d.png`.
 ---
+[2026-06-27 18:03:00] Task: Chirp-Function-Regression
+Prompt: give me a more challenging function to regress
+Files Modified: src/main.cpp
+Summary of Changes:
+- Modified the 1D regression target to a highly oscillatory chirp wave ($y = x \cdot \sin(0.1x^2)$) on range $[-10, 10]$.
+- Trained the 4-layer model to demonstrate Spectral Bias (fits low-frequencies near origin perfectly, underfits high-frequencies near boundaries).
+- Rebuilt and ran the optimized binary, regenerating predictions and plots.
+---
+
 
 
 

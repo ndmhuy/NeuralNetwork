@@ -83,3 +83,7 @@
 ### Prompt 11: Deep Neural Network Fitting 8th-Degree Polynomial in Release Mode
 **Keywords**: deep neural network, 8th-degree polynomial, Tanh layers, Release build optimization, underfitting resolution
 **Summary**: Resolved underfitting on an 8th-degree polynomial ($y = 10^{-4}(1.25x^8 - 75x^6 + 1410x^4 - 8000x^2)$) by increasing the network depth to 4 hidden layers (`Linear(1,64) -> Tanh -> Linear(64,64) -> Tanh -> Linear(64,64) -> Tanh -> Linear(64,64) -> Tanh -> Linear(64,1)`), increasing the learning rate to `0.002f`, and tightening early stopping to `5e-6`. Reconfigured CMake in Release mode (`-DCMAKE_BUILD_TYPE=Release`) to enable `-O3` compiler optimizations, reducing training time by 10× to 45 seconds and obtaining a final Test MSE of `0.0210`.
+
+### Prompt 12: Chirp Wave Function Fitting and Spectral Bias Demonstration
+**Keywords**: chirp function target, oscillatory wave, spectral bias, neural network limitations
+**Summary**: Set the target function in the 1D regression demo to a highly oscillatory chirp wave ($y = x \cdot \sin(0.1x^2)$) on the domain $[-10, 10]$. Trained the 4-layer model for 1,000 epochs, demonstrating that the network fits low-frequency details near the origin perfectly, but underfits/smooths out high-frequency oscillations near the boundaries due to spectral bias. Updated the dynamic legend parser and walkthrough accordingly.
