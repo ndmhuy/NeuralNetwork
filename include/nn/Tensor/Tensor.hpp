@@ -86,9 +86,18 @@ class Tensor : public TensorBase<Tensor> {
     // Fill the tensor with a constant value
     void fill(float value);
 
-    // ── Autograd (Phase 3 placeholders) ──
+    // ── Autograd ──
     bool requiresGrad() const { return requiresGrad_; }
     void setRequiresGrad(bool val) { requiresGrad_ = val; }
+    
+    std::shared_ptr<Tensor> grad() const { return grad_; }
+    void setGrad(std::shared_ptr<Tensor> g) { grad_ = g; }
+
+    std::shared_ptr<GradFn> gradFn() const { return gradFn_; }
+    void setGradFn(std::shared_ptr<GradFn> fn) { gradFn_ = fn; }
+
+    // Computes gradients traversing the computational graph backwards
+    void backward(const Tensor& gradient = Tensor());
 
    protected:
     std::shared_ptr<Storage> storage_;
@@ -98,7 +107,7 @@ class Tensor : public TensorBase<Tensor> {
     int size_{0};  // Cached — avoids recomputing via std::accumulate per operator call
 
     bool requiresGrad_{false};
-    std::unique_ptr<Tensor> grad_;
+    std::shared_ptr<Tensor> grad_;
     std::shared_ptr<GradFn> gradFn_;
 
     // Helper: compute strides from shape (row-major / C-contiguous)
@@ -113,6 +122,15 @@ class Tensor : public TensorBase<Tensor> {
 
 // Free function: matrix multiplication  (dispatches to Backend)
 Tensor matmul(const Tensor& A, const Tensor& B);
+
+// ── Eager Operator Overloads (Autograd Dual-Dispatch) ──
+// These non-template overloads take precedence over the Expression Template ones.
+// When called, they will eagerly evaluate the operation and attach a GradFn if
+// requiresGrad is true on either operand.
+Tensor operator+(const Tensor& lhs, const Tensor& rhs);
+Tensor operator-(const Tensor& lhs, const Tensor& rhs);
+Tensor operator*(const Tensor& lhs, const Tensor& rhs);
+Tensor operator/(const Tensor& lhs, const Tensor& rhs);
 
 }  // namespace nn
 

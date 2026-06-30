@@ -248,4 +248,33 @@ Tensor matmul(const Tensor& A, const Tensor& B) {
     return C;
 }
 
+// ── Autograd ──
+
+void Tensor::backward(const Tensor& gradient) {
+    // TODO: Implement reverse topological sort and gradient propagation
+}
+
+// ── Eager Operator Overloads (Autograd Dual-Dispatch) ──
+
+Tensor operator+(const Tensor& lhs, const Tensor& rhs) {
+    // TODO: Implement eager dispatch (Device::activeBackend()->add)
+    // and attach AddBackward if requiresGrad is true on either operand.
+    return Tensor({1}); 
+}
+
+Tensor operator-(const Tensor& lhs, const Tensor& rhs) {
+    // TODO: Implement eager dispatch and attach SubBackward
+    return Tensor({1});
+}
+
+Tensor operator*(const Tensor& lhs, const Tensor& rhs) {
+    // TODO: Implement eager dispatch and attach MulBackward
+    return Tensor({1});
+}
+
+Tensor operator/(const Tensor& lhs, const Tensor& rhs) {
+    // TODO: Implement eager dispatch and attach DivBackward (or similar)
+    return Tensor({1});
+}
+
 }  // namespace nn
