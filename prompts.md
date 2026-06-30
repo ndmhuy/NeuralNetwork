@@ -91,3 +91,11 @@
 ### Prompt 13: Model Parameter Optimization through Width Reduction
 **Keywords**: model narrowing, parameter reduction, SGD generalization, local minima, chirp fit
 **Summary**: Explored narrowing the network width to optimize training efficiency and performance on the chirp wave target. Compared three hidden layer widths (64, 32, 16). Discovered that a width of 32 (3,265 parameters) achieved the best test MSE of `0.0066` (a 225× improvement over width 64), because the smaller search space regularized the landscape, helping standard SGD converge and avoid getting trapped in poor local minima. Restored model width to 32 and updated output assets.
+
+### Prompt 14: Pre-Phase 3 Architecture Evaluation
+**Keywords**: CRTP expression templates, CPUBackend, ARM NEON, Strategy pattern, dual computation path, autograd compatibility
+**Summary**: Evaluated the tension between CRTP expression templates (Pattern #12: Proxy — lazy, zero temporaries, but scalar-only evaluation) and CPUBackend (Strategy pattern — NEON SIMD, ThreadPool, but allocates intermediate tensors). Identified that expression templates bypass the Backend interface entirely, meaning Metal GPU would never be used for `Tensor a + b`. Concluded that the hot paths (matmul, activations) are already NEON-optimized via Backend, while expression templates primarily affect the optimizer step.
+
+### Prompt 15: NEON-Fused Expression Templates + Autograd-Ready Architecture
+**Keywords**: eval_neon, float32x4_t, CRTP NEON composition, fused evaluation, dual-dispatch, autograd, Strategy pattern fix
+**Summary**: Implemented a hybrid approach that embeds ARM NEON SIMD directly into each CRTP expression template node via `eval_neon(size_t i) -> float32x4_t`. NEON intrinsics now compose through the expression tree — e.g., `a + b * lr` becomes `vaddq_f32(a_neon, vmulq_f32(b_neon, lr_neon))` in a single fused pass with zero intermediate Tensor allocations. Fixed Linear.cpp's Strategy pattern violation (hardcoded `CPUBackend::instance()` → `Device::activeBackend()`). Designed dual-dispatch architecture for Phase 3 autograd: expression templates for non-grad ops, eager Backend dispatch for grad-tracked ops.

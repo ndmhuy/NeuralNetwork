@@ -207,3 +207,16 @@ Summary of Changes:
 - Implemented `runMnistDemo()` which builds a `Linear(784, 128) -> ReLU -> Linear(128, 10) -> Softmax` MLP.
 - Successfully trained the model to 95.9% test accuracy in just 5 epochs, with each epoch running under 6 seconds!
 ---
+[2026-06-30 19:57:00] Task: NEON-fused expression templates + Linear Backend fix
+Prompt: Try to max out the performance. Think of if we implement the autograd, which will be best. Combine both expression template and NEON strengths.
+Files Modified: include/nn/Tensor/Expression.hpp, include/nn/Tensor/Tensor.hpp, src/Layers/Linear.cpp, src/main.cpp
+Summary of Changes:
+- Added `eval_neon(size_t i) -> float32x4_t` to all 6 expression template nodes (AddExpr, SubExpr, MulExpr, DivExpr, ScalarMulExpr, ScalarAddExpr)
+- Added `eval_neon()` to Tensor class as the leaf NEON load (vld1q_f32)
+- Rewrote `operator=`, `operator+=`, `operator-=` evaluation to use NEON 4-wide loop with scalar tail fallback
+- Result: entire expression tree fuses into a single NEON pass — zero temporaries AND vectorized (e.g. SGD: `param -= grad * lr` becomes one fused vsubq_f32(vmulq_f32(...)) pass)
+- Fixed Linear.cpp Strategy pattern violation: replaced hardcoded `CPUBackend::instance()` with `Device::activeBackend()` for bias add and gradient accumulation
+- Fixed shadowed variable bug in old `Tensor::operator=(Expr)`
+- Designed dual-dispatch architecture for Phase 3 autograd: expression templates for non-grad ops, eager Backend for grad-tracked ops
+- All 10 smoke tests + 6 unit tests pass
+---
