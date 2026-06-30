@@ -6,24 +6,31 @@
 
 namespace nn {
 
+enum class ActivationType {
+    ReLU,
+    Sigmoid,
+    Tanh,
+    Softmax
+};
+
 class Activation : public Layer {
 public:
     // Factory methods
     static std::unique_ptr<Activation> ReLU();
     static std::unique_ptr<Activation> Sigmoid();
     static std::unique_ptr<Activation> Tanh();
+    static std::unique_ptr<Activation> Softmax();
 
     Tensor forward(const Tensor& input) override;
     Tensor backward(const Tensor& gradOutput) override;
 
 private:
-    // TODO: Define internal storage for activation function and its derivative
-    std::function<float(float)> func_;
-    std::function<float(float)> funcDeriv_;
+    ActivationType type_;
     Tensor lastInput_;
+    Tensor lastOutput_;
 
     // Private constructor used by factories
-    Activation(std::function<float(float)> f, std::function<float(float)> df);
+    explicit Activation(ActivationType type);
 };
 
 } // namespace nn

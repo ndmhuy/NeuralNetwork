@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <numeric>
 #include <stdexcept>
+#include <span>
 
 namespace nn {
 
@@ -29,18 +30,13 @@ int Tensor::computeSize(const std::vector<int>& shape) {
 
 // ── Constructors ──
 
-Tensor::Tensor(std::vector<int> shape)
-    : shape_(std::move(shape)),
-      strides_(computeStrides(shape_)),
-      offset_(0) {
+Tensor::Tensor(std::vector<int> shape) : shape_(std::move(shape)), strides_(computeStrides(shape_)), offset_(0) {
     size_ = computeSize(shape_);
     storage_ = std::make_shared<Storage>(size_);
 }
 
 Tensor::Tensor(std::vector<float> data, std::vector<int> shape)
-    : shape_(std::move(shape)),
-      strides_(computeStrides(shape_)),
-      offset_(0) {
+    : shape_(std::move(shape)), strides_(computeStrides(shape_)), offset_(0) {
     size_ = computeSize(shape_);
     if (static_cast<int>(data.size()) != size_) {
         throw std::invalid_argument("Data size does not match shape");
@@ -53,8 +49,7 @@ Tensor::Tensor(std::vector<float> data, std::vector<int> shape)
 // Protected view constructor
 // Note: members initialize in declaration order (storage_, shape_, strides_,
 // offset_, size_) so shape_ is valid when size_ computes from it.
-Tensor::Tensor(std::shared_ptr<Storage> storage, std::vector<int> shape,
-               std::vector<int> strides, int offset)
+Tensor::Tensor(std::shared_ptr<Storage> storage, std::vector<int> shape, std::vector<int> strides, int offset)
     : storage_(std::move(storage)),
       shape_(std::move(shape)),
       strides_(std::move(strides)),
@@ -87,25 +82,17 @@ Tensor& Tensor::operator=(const Tensor& other) {
 
 // ── Accessors ──
 
-int Tensor::rank() const {
-    return static_cast<int>(shape_.size());
-}
+int Tensor::rank() const { return static_cast<int>(shape_.size()); }
 
 int Tensor::size() const {
     return size_;  // O(1) — cached at construction, not recomputed per call
 }
 
-const std::vector<int>& Tensor::shape() const {
-    return shape_;
-}
+const std::vector<int>& Tensor::shape() const { return shape_; }
 
-const std::vector<int>& Tensor::strides() const {
-    return strides_;
-}
+const std::vector<int>& Tensor::strides() const { return strides_; }
 
-int Tensor::offset() const {
-    return offset_;
-}
+int Tensor::offset() const { return offset_; }
 
 // ── N-dim indexing ──
 // Maps multi-dimensional indices to flat storage index using strides.
@@ -133,23 +120,15 @@ float Tensor::operator()(std::initializer_list<int> indices) const {
 
 // ── Flat 1D access ──
 
-float& Tensor::flat(int i) {
-    return storage_->data()[offset_ + i];
-}
+float& Tensor::flat(int i) { return storage_->data()[offset_ + i]; }
 
-float Tensor::flat(int i) const {
-    return storage_->data()[offset_ + i];
-}
+float Tensor::flat(int i) const { return storage_->data()[offset_ + i]; }
 
 // ── Raw data access ──
 
-float* Tensor::rawData() {
-    return storage_->data() + offset_;
-}
+float* Tensor::rawData() { return storage_->data() + offset_; }
 
-const float* Tensor::rawData() const {
-    return storage_->data() + offset_;
-}
+const float* Tensor::rawData() const { return storage_->data() + offset_; }
 
 // ── Reshaping and views ──
 //
@@ -244,56 +223,9 @@ Tensor Tensor::contiguous() const {
     return clone();
 }
 
-// ── Element-wise operators ──
-// All delegate to CPUBackend::instance() (Strategy pattern)
-
-Tensor Tensor::operator+(const Tensor& other) const {
-    Tensor result(shape_);
-    Device::activeBackend()->add(rawData(), other.rawData(), result.rawData(), size_);
-    return result;
-}
-
-Tensor Tensor::operator-(const Tensor& other) const {
-    Tensor result(shape_);
-    Device::activeBackend()->sub(rawData(), other.rawData(), result.rawData(), size_);
-    return result;
-}
-
-Tensor Tensor::operator*(const Tensor& other) const {
-    Tensor result(shape_);
-    Device::activeBackend()->mul(rawData(), other.rawData(), result.rawData(), size_);
-    return result;
-}
-
-Tensor Tensor::operator*(float scalar) const {
-    Tensor result(shape_);
-    Device::activeBackend()->scalarMul(rawData(), scalar, result.rawData(), size_);
-    return result;
-}
-
-Tensor& Tensor::operator+=(const Tensor& other) {
-    Device::activeBackend()->add(rawData(), other.rawData(), rawData(), size_);
-    return *this;
-}
-
-Tensor& Tensor::operator-=(const Tensor& other) {
-    Device::activeBackend()->sub(rawData(), other.rawData(), rawData(), size_);
-    return *this;
-}
-
-// ── Apply function ──
-
-Tensor Tensor::apply(std::function<float(float)> func) const {
-    Tensor result(shape_);
-    Device::activeBackend()->applyFunc(rawData(), result.rawData(), size_, func);
-    return result;
-}
-
 // ── Fill ──
 
-void Tensor::fill(float value) {
-    std::fill(rawData(), rawData() + size_, value);
-}
+void Tensor::fill(float value) { std::fill(rawData(), rawData() + size_, value); }
 
 // ── Free functions ──
 
@@ -310,12 +242,10 @@ Tensor matmul(const Tensor& A, const Tensor& B) {
         throw std::invalid_argument("matmul: inner dimensions must match");
     }
     Tensor C({M, N});
-    Device::activeBackend()->matmul(A.rawData(), B.rawData(), C.rawData(), M, K, N);
+    Device::activeBackend()->matmul(std::span<const float>(A.rawData(), M * K),
+                                    std::span<const float>(B.rawData(), K * N), std::span<float>(C.rawData(), M * N), M,
+                                    K, N);
     return C;
 }
 
-Tensor operator*(float scalar, const Tensor& t) {
-    return t * scalar;
-}
-
-} // namespace nn
+}  // namespace nn

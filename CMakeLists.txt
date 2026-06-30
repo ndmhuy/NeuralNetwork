@@ -34,15 +34,15 @@ find_library(FOUNDATION_LIBRARY Foundation)
 find_library(QUARTZCORE_LIBRARY QuartzCore)
 target_link_libraries(nn_demo ${METAL_LIBRARY} ${FOUNDATION_LIBRARY} ${QUARTZCORE_LIBRARY})
 
-# Compile Metal shaders
-add_custom_command(
-    TARGET nn_demo POST_BUILD
-    COMMAND xcrun -sdk macosx metal -c ${METAL_FILES}
-    COMMAND xcrun -sdk macosx metallib *.air -o default.metallib
-    COMMAND rm *.air
-    WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
-    COMMENT "Compiling Metal shaders"
-)
+# Compile Metal shaders (Disabled for CPU-only build)
+# add_custom_command(
+#     TARGET nn_demo POST_BUILD
+#     COMMAND xcrun -sdk macosx metal -c ${METAL_FILES}
+#     COMMAND xcrun -sdk macosx metallib *.air -o default.metallib
+#     COMMAND rm *.air
+#     WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+#     COMMENT "Compiling Metal shaders"
+# )
 
 # Create the test runner executable
 file(GLOB_RECURSE TEST_FILES "tests/*.cpp")

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "nn/Tensor/Storage.hpp"
+#include "nn/Tensor/Expression.hpp"
 #include <functional>
 #include <initializer_list>
 #include <memory>
@@ -11,8 +12,8 @@ namespace nn {
 class Backend;  // Forward declaration
 class GradFn;   // Forward declaration
 
-class Tensor {
-public:
+class Tensor : public TensorBase<Tensor> {
+   public:
     // ── Constructors ──
     // Create a zero-filled tensor with the given shape
     explicit Tensor(std::vector<int> shape);
@@ -26,6 +27,13 @@ public:
     // Move semantics
     Tensor(Tensor&& other) noexcept = default;
     Tensor& operator=(Tensor&& other) noexcept = default;
+
+    // Expression Template Integration
+    template <TensorExpression Expr>
+    Tensor(const Expr& expr);
+
+    template <TensorExpression Expr>
+    Tensor& operator=(const Expr& expr);
 
     virtual ~Tensor() = default;
 
@@ -45,6 +53,16 @@ public:
     float& flat(int i);
     float flat(int i) const;
 
+    // For expression templates (scalar fallback for tail elements)
+    float operator[](size_t i) const { return flat(i); }
+
+#ifdef __ARM_NEON
+    // NEON: load 4 contiguous floats from raw data at position i.
+    // This is the leaf node in the expression tree — all expression
+    // nodes ultimately call this to fetch source data.
+    float32x4_t eval_neon(size_t i) const { return vld1q_f32(rawData() + i); }
+#endif
+
     // ── Reshaping and views ──
     Tensor reshape(std::vector<int> newShape) const;
     Tensor view(std::vector<int> newShape) const;
@@ -58,18 +76,12 @@ public:
     float* rawData();
     const float* rawData() const;
 
-    // ── Element-wise operators (delegate to CPUBackend) ──
-    Tensor operator+(const Tensor& other) const;
-    Tensor operator-(const Tensor& other) const;
-    Tensor operator*(const Tensor& other) const;
-    Tensor operator*(float scalar) const;
+    // In-place operations (evaluate expressions)
+    template <TensorExpression Expr>
+    Tensor& operator+=(const Expr& expr);
 
-    // In-place operations (for optimizer updates)
-    Tensor& operator+=(const Tensor& other);
-    Tensor& operator-=(const Tensor& other);
-
-    // Apply a function element-wise, returning a new tensor
-    Tensor apply(std::function<float(float)> func) const;
+    template <TensorExpression Expr>
+    Tensor& operator-=(const Expr& expr);
 
     // Fill the tensor with a constant value
     void fill(float value);
@@ -78,7 +90,7 @@ public:
     bool requiresGrad() const { return requiresGrad_; }
     void setRequiresGrad(bool val) { requiresGrad_ = val; }
 
-protected:
+   protected:
     std::shared_ptr<Storage> storage_;
     std::vector<int> shape_;
     std::vector<int> strides_;
@@ -96,14 +108,81 @@ protected:
     static int computeSize(const std::vector<int>& shape);
 
     // Protected constructor for creating views (shared storage, custom offset/strides)
-    Tensor(std::shared_ptr<Storage> storage, std::vector<int> shape,
-           std::vector<int> strides, int offset);
+    Tensor(std::shared_ptr<Storage> storage, std::vector<int> shape, std::vector<int> strides, int offset);
 };
 
 // Free function: matrix multiplication  (dispatches to Backend)
 Tensor matmul(const Tensor& A, const Tensor& B);
 
-// Scalar * Tensor (symmetric with Tensor * scalar)
-Tensor operator*(float scalar, const Tensor& t);
+}  // namespace nn
 
-} // namespace nn
+// Implementation of template methods
+#include "nn/Core/ThreadPool.hpp"
+
+namespace nn {
+
+template <TensorExpression Expr>
+Tensor::Tensor(const Expr& expr) : Tensor(expr.shape()) {
+    *this = expr;
+}
+
+template <TensorExpression Expr>
+Tensor& Tensor::operator=(const Expr& expr) {
+    // Lazy evaluation: the expression tree is evaluated here in a single
+    // fused pass. With NEON, each iteration processes 4 floats — the
+    // entire expression tree composes NEON intrinsics (no intermediates).
+    float* dst = rawData();
+    int totalSize = size();
+    ThreadPool::instance().parallelFor(0, totalSize, [dst, &expr](int start, int end) {
+        int i = start;
+#ifdef __ARM_NEON
+        for (; i + 3 < end; i += 4) {
+            vst1q_f32(&dst[i], expr.eval_neon(i));
+        }
+#endif
+        for (; i < end; ++i) {
+            dst[i] = expr[i];
+        }
+    });
+    return *this;
+}
+
+template <TensorExpression Expr>
+Tensor& Tensor::operator+=(const Expr& expr) {
+    float* dst = rawData();
+    int totalSize = size();
+    ThreadPool::instance().parallelFor(0, totalSize, [dst, &expr](int start, int end) {
+        int i = start;
+#ifdef __ARM_NEON
+        for (; i + 3 < end; i += 4) {
+            float32x4_t existing = vld1q_f32(&dst[i]);
+            vst1q_f32(&dst[i], vaddq_f32(existing, expr.eval_neon(i)));
+        }
+#endif
+        for (; i < end; ++i) {
+            dst[i] += expr[i];
+        }
+    });
+    return *this;
+}
+
+template <TensorExpression Expr>
+Tensor& Tensor::operator-=(const Expr& expr) {
+    float* dst = rawData();
+    int totalSize = size();
+    ThreadPool::instance().parallelFor(0, totalSize, [dst, &expr](int start, int end) {
+        int i = start;
+#ifdef __ARM_NEON
+        for (; i + 3 < end; i += 4) {
+            float32x4_t existing = vld1q_f32(&dst[i]);
+            vst1q_f32(&dst[i], vsubq_f32(existing, expr.eval_neon(i)));
+        }
+#endif
+        for (; i < end; ++i) {
+            dst[i] -= expr[i];
+        }
+    });
+    return *this;
+}
+
+}  // namespace nn

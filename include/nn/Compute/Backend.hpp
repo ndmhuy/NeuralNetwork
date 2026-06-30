@@ -3,33 +3,43 @@
 #include <cstddef>
 #include <functional>
 #include <string>
+#include <span>
 
 namespace nn {
 
 // Strategy pattern: Abstract interface for all math operations.
 // Concrete backends (CPUBackend, MetalBackend) implement these.
-// All methods operate on raw float pointers so Tensor metadata stays decoupled.
+// Methods operate on std::span so Tensor metadata stays decoupled but memory is bounded.
 class Backend {
 public:
     virtual ~Backend() = default;
 
-    // Element-wise operations on flat data pointers
-    virtual void add(const float* a, const float* b, float* out, int n) = 0;
-    virtual void sub(const float* a, const float* b, float* out, int n) = 0;
-    virtual void mul(const float* a, const float* b, float* out, int n) = 0;
-    virtual void div(const float* a, const float* b, float* out, int n) = 0;
+    // Element-wise operations
+    virtual void add(std::span<const float> a, std::span<const float> b, std::span<float> out) = 0;
+    virtual void sub(std::span<const float> a, std::span<const float> b, std::span<float> out) = 0;
+    virtual void mul(std::span<const float> a, std::span<const float> b, std::span<float> out) = 0;
+    virtual void div(std::span<const float> a, std::span<const float> b, std::span<float> out) = 0;
 
     // Scalar operations
-    virtual void scalarMul(const float* a, float s, float* out, int n) = 0;
-    virtual void scalarAdd(const float* a, float s, float* out, int n) = 0;
+    virtual void scalarMul(std::span<const float> a, float s, std::span<float> out) = 0;
+    virtual void scalarAdd(std::span<const float> a, float s, std::span<float> out) = 0;
 
     // Matrix multiplication: C[M x N] = A[M x K] * B[K x N]
-    virtual void matmul(const float* A, const float* B, float* C,
+    virtual void matmul(std::span<const float> A, std::span<const float> B, std::span<float> C,
                         int M, int K, int N) = 0;
 
-    // Apply a unary function element-wise
-    virtual void applyFunc(const float* in, float* out, int n,
-                           std::function<float(float)> func) = 0;
+    // Activation functions (vectorized)
+    virtual void relu(std::span<const float> in, std::span<float> out) = 0;
+    virtual void reluBackward(std::span<const float> in, std::span<const float> gradOut, std::span<float> gradIn) = 0;
+
+    virtual void sigmoid(std::span<const float> in, std::span<float> out) = 0;
+    virtual void sigmoidBackward(std::span<const float> in, std::span<const float> gradOut, std::span<float> gradIn) = 0;
+
+    virtual void tanh(std::span<const float> in, std::span<float> out) = 0;
+    virtual void tanhBackward(std::span<const float> in, std::span<const float> gradOut, std::span<float> gradIn) = 0;
+
+    virtual void softmax(std::span<const float> in, std::span<float> out, int numClasses) = 0;
+    virtual void softmaxBackward(std::span<const float> in, std::span<const float> gradOut, std::span<float> gradIn, int numClasses) = 0;
 
     virtual std::string name() const = 0;
 };

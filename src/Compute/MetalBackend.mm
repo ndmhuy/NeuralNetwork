@@ -58,10 +58,13 @@ struct MetalBackendImpl {
 
     void executeElementwise(id<MTLComputePipelineState> pso, const float* a, const float* b, float* out, int n) {
         if (n < 65536) {
-            if (pso == addPSO) cpuFallback.add(a, b, out, n);
-            else if (pso == subPSO) cpuFallback.sub(a, b, out, n);
-            else if (pso == mulPSO) cpuFallback.mul(a, b, out, n);
-            else if (pso == divPSO) cpuFallback.div(a, b, out, n);
+            auto sa = std::span<const float>(a, n);
+            auto sb = std::span<const float>(b, n);
+            auto so = std::span<float>(out, n);
+            if (pso == addPSO) cpuFallback.add(sa, sb, so);
+            else if (pso == subPSO) cpuFallback.sub(sa, sb, so);
+            else if (pso == mulPSO) cpuFallback.mul(sa, sb, so);
+            else if (pso == divPSO) cpuFallback.div(sa, sb, so);
             return;
         }
 
@@ -97,8 +100,10 @@ struct MetalBackendImpl {
 
     void executeScalar(id<MTLComputePipelineState> pso, const float* a, float s, float* out, int n) {
         if (n < 65536) {
-            if (pso == scalarMulPSO) cpuFallback.scalarMul(a, s, out, n);
-            else if (pso == scalarAddPSO) cpuFallback.scalarAdd(a, s, out, n);
+            auto sa = std::span<const float>(a, n);
+            auto so = std::span<float>(out, n);
+            if (pso == scalarMulPSO) cpuFallback.scalarMul(sa, s, so);
+            else if (pso == scalarAddPSO) cpuFallback.scalarAdd(sa, s, so);
             return;
         }
 
@@ -133,7 +138,7 @@ struct MetalBackendImpl {
 
     void matmul(const float* A, const float* B, float* C, int M, int K, int N) {
         if (M * N * K < 65536) {
-            cpuFallback.matmul(A, B, C, M, K, N);
+            cpuFallback.matmul(std::span<const float>(A, M * K), std::span<const float>(B, K * N), std::span<float>(C, M * N), M, K, N);
             return;
         }
 
@@ -172,36 +177,65 @@ MetalBackend::MetalBackend() : impl_(std::make_unique<MetalBackendImpl>()) {}
 
 MetalBackend::~MetalBackend() = default;
 
-void MetalBackend::add(const float* a, const float* b, float* out, int n) {
-    impl_->executeElementwise(impl_->addPSO, a, b, out, n);
+void MetalBackend::add(std::span<const float> a, std::span<const float> b, std::span<float> out) {
+    impl_->executeElementwise(impl_->addPSO, a.data(), b.data(), out.data(), a.size());
 }
 
-void MetalBackend::sub(const float* a, const float* b, float* out, int n) {
-    impl_->executeElementwise(impl_->subPSO, a, b, out, n);
+void MetalBackend::sub(std::span<const float> a, std::span<const float> b, std::span<float> out) {
+    impl_->executeElementwise(impl_->subPSO, a.data(), b.data(), out.data(), a.size());
 }
 
-void MetalBackend::mul(const float* a, const float* b, float* out, int n) {
-    impl_->executeElementwise(impl_->mulPSO, a, b, out, n);
+void MetalBackend::mul(std::span<const float> a, std::span<const float> b, std::span<float> out) {
+    impl_->executeElementwise(impl_->mulPSO, a.data(), b.data(), out.data(), a.size());
 }
 
-void MetalBackend::div(const float* a, const float* b, float* out, int n) {
-    impl_->executeElementwise(impl_->divPSO, a, b, out, n);
+void MetalBackend::div(std::span<const float> a, std::span<const float> b, std::span<float> out) {
+    impl_->executeElementwise(impl_->divPSO, a.data(), b.data(), out.data(), a.size());
 }
 
-void MetalBackend::scalarMul(const float* a, float s, float* out, int n) {
-    impl_->executeScalar(impl_->scalarMulPSO, a, s, out, n);
+void MetalBackend::scalarMul(std::span<const float> a, float s, std::span<float> out) {
+    impl_->executeScalar(impl_->scalarMulPSO, a.data(), s, out.data(), a.size());
 }
 
-void MetalBackend::scalarAdd(const float* a, float s, float* out, int n) {
-    impl_->executeScalar(impl_->scalarAddPSO, a, s, out, n);
+void MetalBackend::scalarAdd(std::span<const float> a, float s, std::span<float> out) {
+    impl_->executeScalar(impl_->scalarAddPSO, a.data(), s, out.data(), a.size());
 }
 
-void MetalBackend::matmul(const float* A, const float* B, float* C, int M, int K, int N) {
-    impl_->matmul(A, B, C, M, K, N);
+void MetalBackend::matmul(std::span<const float> A, std::span<const float> B, std::span<float> C, int M, int K, int N) {
+    impl_->matmul(A.data(), B.data(), C.data(), M, K, N);
 }
 
-void MetalBackend::applyFunc(const float* in, float* out, int n, std::function<float(float)> func) {
-    impl_->cpuFallback.applyFunc(in, out, n, func);
+void MetalBackend::relu(std::span<const float> in, std::span<float> out) {
+    // Fallback to CPU for now
+    CPUBackend::instance().relu(in, out);
+}
+
+void MetalBackend::reluBackward(std::span<const float> in, std::span<const float> gradOut, std::span<float> gradIn) {
+    CPUBackend::instance().reluBackward(in, gradOut, gradIn);
+}
+
+void MetalBackend::sigmoid(std::span<const float> in, std::span<float> out) {
+    CPUBackend::instance().sigmoid(in, out);
+}
+
+void MetalBackend::sigmoidBackward(std::span<const float> in, std::span<const float> gradOut, std::span<float> gradIn) {
+    CPUBackend::instance().sigmoidBackward(in, gradOut, gradIn);
+}
+
+void MetalBackend::tanh(std::span<const float> in, std::span<float> out) {
+    CPUBackend::instance().tanh(in, out);
+}
+
+void MetalBackend::tanhBackward(std::span<const float> in, std::span<const float> gradOut, std::span<float> gradIn) {
+    CPUBackend::instance().tanhBackward(in, gradOut, gradIn);
+}
+
+void MetalBackend::softmax(std::span<const float> in, std::span<float> out, int numClasses) {
+    CPUBackend::instance().softmax(in, out, numClasses);
+}
+
+void MetalBackend::softmaxBackward(std::span<const float> in, std::span<const float> gradOut, std::span<float> gradIn, int numClasses) {
+    CPUBackend::instance().softmaxBackward(in, gradOut, gradIn, numClasses);
 }
 
 } // namespace nn

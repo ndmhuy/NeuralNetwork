@@ -2,6 +2,7 @@
 #include "nn/Compute/CPUBackend.hpp"
 #include <algorithm>
 #include <stdexcept>
+#include <span>
 
 namespace nn {
 
@@ -39,7 +40,7 @@ float Vector::dot(const Vector& A, const Vector& B) {
 // ── Scale in-place ──
 
 void Vector::scaleInPlace(float s) {
-    CPUBackend::instance().scalarMul(rawData(), s, rawData(), size());
+    CPUBackend::instance().scalarMul(std::span<const float>(rawData(), size()), s, std::span<float>(rawData(), size()));
 }
 
 // ── 1D element access ──

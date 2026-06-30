@@ -1,8 +1,9 @@
 #include "nn/Layers/Linear.hpp"
 #include "nn/Tensor/Matrix.hpp"
-#include "nn/Compute/CPUBackend.hpp"
+#include "nn/Core/Device.hpp"
 #include <cmath>
 #include <random>
+#include <span>
 
 namespace nn {
 
@@ -55,8 +56,10 @@ Tensor Linear::forward(const Tensor& input) {
     float* outPtr = output.rawData();
     const float* biasPtr = bias_.rawData();
     for (int i = 0; i < batch; ++i) {
-        CPUBackend::instance().add(
-            outPtr + i * outSize, biasPtr, outPtr + i * outSize, outSize);
+        Device::activeBackend()->add(
+            std::span<const float>(outPtr + i * outSize, outSize),
+            std::span<const float>(biasPtr, outSize),
+            std::span<float>(outPtr + i * outSize, outSize));
     }
 
     return output;
@@ -90,7 +93,10 @@ Tensor Linear::backward(const Tensor& gradOutput) {
     float* bgPtr = biasGrad_.rawData();
     const float* goPtr = gradOutput.rawData();
     for (int i = 0; i < batch; ++i) {
-        CPUBackend::instance().add(bgPtr, goPtr + i * outSize, bgPtr, outSize);
+        Device::activeBackend()->add(
+            std::span<const float>(bgPtr, outSize),
+            std::span<const float>(goPtr + i * outSize, outSize),
+            std::span<float>(bgPtr, outSize));
     }
 
     // dL/dX = dL/dY * W^T  [batch x outSize] * [outSize x inSize] = [batch x inSize]

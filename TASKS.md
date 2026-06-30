@@ -34,17 +34,17 @@
 ## Phase 2: Bare-Metal Performance
 > **Goal**: NEON SIMD, thread pool, tiled matmul. Measurable speedup over Phase 1.
 
-- [ ] **2.1** Add NEON SIMD to `CPUBackend::add()` — `float32x4_t` with 4-wide vectorization
-- [ ] **2.2** Add NEON SIMD to `CPUBackend::sub()`, `mul()`, `div()`, `scalarMul()`
-- [ ] **2.3** Add NEON SIMD to `CPUBackend::matmul()` — inner loop with `vfmaq_f32` (fused multiply-add)
-- [ ] **2.4** Implement tiled matmul in CPUBackend (32×32 block size for L1 cache)
-- [ ] **2.5** Implement `ThreadPool` singleton (std::thread workers, mutex+condvar task queue)
-- [ ] **2.6** Add `ThreadPool::parallelFor()` — splits range across workers
-- [ ] **2.7** Integrate parallelFor into CPUBackend for ops with n > 4096
-- [ ] **2.8** Implement expression templates: `AddExpr<LHS, RHS>`, `MulExpr`, `ScalarMulExpr`
-- [ ] **2.9** Wire Tensor operators to return expression templates, evaluate on assignment
-- [ ] **2.10** Add benchmark harness in `main.cpp` — compare Phase 1 vs Phase 2 training time
-- [ ] **2.11** Git commit: `perf: Phase 2 complete — NEON SIMD + threading`
+- [x] **2.1** Add NEON SIMD to `CPUBackend::add()` — `float32x4_t` with 4-wide vectorization
+- [x] **2.2** Add NEON SIMD to `CPUBackend::sub()`, `mul()`, `div()`, `scalarMul()`
+- [x] **2.3** Add NEON SIMD to `CPUBackend::matmul()` — inner loop with `vfmaq_f32` (fused multiply-add)
+- [x] **2.4** Implement tiled matmul in CPUBackend (32×32 block size for L1 cache)
+- [x] **2.5** Implement `ThreadPool` singleton (std::thread workers, mutex+condvar task queue)
+- [x] **2.6** Add `ThreadPool::parallelFor()` — splits range across workers
+- [x] **2.7** Integrate parallelFor into CPUBackend for ops with n > 4096
+- [x] **2.8** Implement expression templates: `AddExpr<LHS, RHS>`, `MulExpr`, `ScalarMulExpr`
+- [x] **2.9** Wire Tensor operators to return expression templates, evaluate on assignment
+- [x] **2.10** Add benchmark harness in `main.cpp` — compare Phase 1 vs Phase 2 training time
+- [x] **2.11** Git commit: `perf: Phase 2 complete — NEON SIMD + threading`
 
 ---
 
@@ -69,7 +69,7 @@
 - [ ] **3.16** Implement `Checkpoint` (save/load model weights to binary file)
 - [x] **3.17** Implement `Device` enum + factory (Device::cpu(), Device::metal())
 - [ ] **3.18** Implement `DataLoader` iterator (`begin()`/`end()`, range-for over batches)
-- [ ] **3.19** Add `LeakyReLU(alpha)` and `Softmax` activation functions
+- [x] **3.19** Add `LeakyReLU(alpha)` and `Softmax` activation functions
 - [ ] **3.20** Update `main.cpp` — demo all patterns with comments identifying each one
 - [ ] **3.21** Verify autograd gradients with numerical gradient check (ε=1e-4)
 - [ ] **3.22** Git commit: `feat: Phase 3 complete — 13 design patterns + autograd`

@@ -173,11 +173,37 @@ Summary of Changes:
 - Found that a width of 32 (3,265 parameters) achieved the best test MSE of `0.0066` (overcoming optimization bottlenecks found in width 64).
 - Restored width to 32, rebuilt, and ran optimal binary, regenerating prediction CSVs and comparison PNG.
 ---
+[2026-06-28 00:30:00] Task: Phase2-SIMD-std-span
+Prompt: only CPUBackend first (disconnect all GPU and switch to CPU)
+Files Modified: include/nn/Compute/Backend.hpp, include/nn/Compute/CPUBackend.hpp, src/Compute/CPUBackend.cpp, include/nn/Compute/MetalBackend.hpp, src/Compute/MetalBackend.mm, src/Tensor/Tensor.cpp, src/Layers/Linear.cpp, src/Tensor/Vector.cpp, src/main.cpp, TASKS.md
+Summary of Changes:
+- Refactored `Backend` interface to use `std::span` per C++20 guidelines in `AGENTS.md`.
+- Implemented NEON SIMD vectorization for `CPUBackend::add`, `sub`, `mul`, `div`, `scalarMul`, `scalarAdd`.
+- Modified `MetalBackend` signatures and `MetalBackend.mm` to compile against new `std::span` interface (extracting `.data()`).
+- Updated all backend callers (`Tensor.cpp`, `Linear.cpp`, `Vector.cpp`) to wrap pointers in `std::span`.
+- Disabled `Device::metal()` calls in `main.cpp` to run purely on the `CPUBackend` and verified correctness (training loss converged seamlessly).
+---
 
-
-
-
-
-
-
-
+[2026-06-28 02:11:00] Task: Phase 2 Compute & Performance
+Prompt: only CPUBackend first, instruct me the rest of phase 2, implement fully Phase 2
+Files Modified: src/Compute/CPUBackend.cpp, include/nn/Tensor/Expression.hpp, include/nn/Tensor/Tensor.hpp, src/Tensor/Tensor.cpp, include/nn/Core/ThreadPool.hpp, src/Core/ThreadPool.cpp, src/main.cpp, CMakeLists.txt
+Summary of Changes:
+- Implemented ThreadPool using std::jthread and condition_variable for parallel processing
+- Integrated ThreadPool::parallelFor into CPUBackend for add, sub, mul, div, scalarMul, scalarAdd, and activations
+- Implemented Tiled Matmul with ThreadPool for CPUBackend
+- Implemented generic Expression Templates (AddExpr, SubExpr, MulExpr, DivExpr, ScalarMul, ScalarAdd) using CRTP (TensorBase)
+- Modified Tensor to evaluate expression templates lazily in operator=, +=, -= using ThreadPool
+- Replaced explicit arithmetic operators in Tensor with expression templates
+- Added CPU Benchmark in main.cpp for Expression Templates and Matmul
+- Commented out Metal dependencies to allow compilation on CPU-only setup
+---
+[2026-06-28 02:50:00] Task: Phase 2 benchmark MNIST Softmax
+Prompt: benchmark my progress (complete phase 2) by recognizing handwritting MNIST (no convolution). might need to implement Softmax activation
+Files Modified: src/main.cpp, src/Compute/CPUBackend.cpp, src/Compute/MetalBackend.mm, src/Layers/Activation.cpp, include/nn/Layers/Activation.hpp, include/nn/Compute/Backend.hpp, include/nn/Compute/CPUBackend.hpp, include/nn/Compute/MetalBackend.hpp, TASKS.md, include/nn/Core/ThreadPool.hpp
+Summary of Changes:
+- Implemented `Softmax` and `SoftmaxBackward` across all CPU/Metal backends.
+- Found and fixed a ThreadPool deadlock caused by stack variable destruction prior to condition variable execution inside worker threads by transitioning to C++ `std::promise` and `std::future`.
+- Added MNIST dataset loader using `std::ifstream` with Big-Endian 32-bit integer conversion logic.
+- Implemented `runMnistDemo()` which builds a `Linear(784, 128) -> ReLU -> Linear(128, 10) -> Softmax` MLP.
+- Successfully trained the model to 95.9% test accuracy in just 5 epochs, with each epoch running under 6 seconds!
+---

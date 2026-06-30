@@ -531,7 +531,8 @@ static void runTrainingDemo() {
 }
 
 static void runComplexRegressionDemo() {
-    nn::Device::setActive(nn::Device::metal());
+    // nn::Device::setActive(nn::Device::metal());
+    nn::Device::setActive(nn::Device::cpu());
     std::cout << "\n=== Part 3: Complex 10-Variable Regression Demo ===" << std::endl;
     std::cout << "(Function: y = sin(x0) + cos(x1) + sqrt(|x2|) + (x3*x4)/100 + log(1+|x5|) + tanh(x6) + 0.1*x7 - 0.2*x8 + 0.01*x9^2)" << std::endl;
     std::cout << std::endl;
@@ -711,47 +712,282 @@ static void runComplexRegressionDemo() {
 }
 
 static void runBenchmark() {
-    std::cout << "\n=== Part 4: CPU vs GPU Benchmark ===" << std::endl;
-    int size = 512;
-    std::cout << "Matrix size: " << size << " x " << size << std::endl;
+    std::cout << "\n=== Part 4: CPU Benchmark (Expression Templates & ThreadPool) ===" << std::endl;
+    int size = 10000000;
+    std::cout << "Vector size: " << size << std::endl;
     
-    nn::Tensor A({size, size});
-    nn::Tensor B({size, size});
+    nn::Tensor A({size});
+    nn::Tensor B({size});
+    nn::Tensor C({size});
     A.fill(1.0f);
     B.fill(2.0f);
+    C.fill(3.0f);
 
-    // CPU Benchmark
-    nn::Device::setActive(nn::Device::cpu());
+    // Expression Templates Benchmark
     auto start = std::chrono::high_resolution_clock::now();
-    nn::Tensor C_cpu = nn::matmul(A, B);
+    nn::Tensor D = A + B + C; // Evaluated lazily in parallel!
     auto end = std::chrono::high_resolution_clock::now();
-    std::chrono::duration<double, std::milli> cpuTime = end - start;
-    std::cout << "CPU Time: " << cpuTime.count() << " ms" << std::endl;
+    std::chrono::duration<double, std::milli> exprTime = end - start;
+    std::cout << "Expression Templates Time (A + B + C): " << exprTime.count() << " ms" << std::endl;
 
-    // Metal Benchmark
-    nn::Device::setActive(nn::Device::metal());
-    
-    // First run to warmup Metal (compile shaders etc)
-    nn::Tensor C_metal_warmup = nn::matmul(A, B);
-    
+    // Matmul Benchmark
+    int matSize = 512;
+    std::cout << "\nMatrix size: " << matSize << " x " << matSize << std::endl;
+    nn::Tensor M1({matSize, matSize});
+    nn::Tensor M2({matSize, matSize});
+    M1.fill(1.0f);
+    M2.fill(2.0f);
+
     start = std::chrono::high_resolution_clock::now();
-    nn::Tensor C_metal = nn::matmul(A, B);
+    nn::Tensor M3 = nn::matmul(M1, M2);
     end = std::chrono::high_resolution_clock::now();
-    std::chrono::duration<double, std::milli> metalTime = end - start;
-    std::cout << "Metal Time: " << metalTime.count() << " ms" << std::endl;
-    
-    std::cout << "Speedup: " << cpuTime.count() / metalTime.count() << "x" << std::endl;
-    
-    // Verification
-    float diff = 0.0f;
-    for (int i = 0; i < size * size; ++i) {
-        diff += std::abs(C_cpu.flat(i) - C_metal.flat(i));
-    }
-    std::cout << "Total Difference (CPU vs Metal): " << diff << std::endl;
+    std::chrono::duration<double, std::milli> matmulTime = end - start;
+    std::cout << "Parallel Matmul Time: " << matmulTime.count() << " ms" << std::endl;
     std::cout << std::endl;
-    
-    // Switch back to CPU as default
+}
+
+static uint32_t swapEndian(uint32_t val) {
+    return ((val << 24) & 0xff000000) |
+           ((val <<  8) & 0x00ff0000) |
+           ((val >>  8) & 0x0000ff00) |
+           ((val >> 24) & 0x000000ff);
+}
+
+static std::vector<nn::DataSample> loadMNIST(const std::string& imagePath, const std::string& labelPath) {
+    std::ifstream imgFile(imagePath, std::ios::binary);
+    std::ifstream lblFile(labelPath, std::ios::binary);
+
+    if (!imgFile.is_open() || !lblFile.is_open()) {
+        std::cerr << "Failed to open MNIST files! Run download_mnist.py" << std::endl;
+        return {};
+    }
+
+    uint32_t magicImg = 0, numImages = 0, numRows = 0, numCols = 0;
+    imgFile.read(reinterpret_cast<char*>(&magicImg), 4);
+    imgFile.read(reinterpret_cast<char*>(&numImages), 4);
+    imgFile.read(reinterpret_cast<char*>(&numRows), 4);
+    imgFile.read(reinterpret_cast<char*>(&numCols), 4);
+    numImages = swapEndian(numImages);
+    numRows = swapEndian(numRows);
+    numCols = swapEndian(numCols);
+
+    uint32_t magicLbl = 0, numLabels = 0;
+    lblFile.read(reinterpret_cast<char*>(&magicLbl), 4);
+    lblFile.read(reinterpret_cast<char*>(&numLabels), 4);
+    numLabels = swapEndian(numLabels);
+
+    if (numImages != numLabels) {
+        std::cerr << "Image and label counts do not match!" << std::endl;
+        return {};
+    }
+
+    std::vector<nn::DataSample> dataset;
+    dataset.reserve(numImages);
+
+    int imageSize = numRows * numCols;
+    std::vector<uint8_t> imgBuf(imageSize);
+    uint8_t lbl;
+
+    for (uint32_t i = 0; i < numImages; ++i) {
+        imgFile.read(reinterpret_cast<char*>(imgBuf.data()), imageSize);
+        lblFile.read(reinterpret_cast<char*>(&lbl), 1);
+
+        nn::Tensor features({1, imageSize});
+        for (int j = 0; j < imageSize; ++j) {
+            features({0, j}) = imgBuf[j] / 255.0f;
+        }
+
+        nn::Tensor label({1, 10});
+        label.fill(0.0f);
+        if (lbl < 10) label({0, lbl}) = 1.0f;
+
+        dataset.emplace_back(features, label);
+    }
+
+    return dataset;
+}
+
+static void runMnistDemo() {
     nn::Device::setActive(nn::Device::cpu());
+    std::cout << "\n=== Part 5: MNIST Handwritten Digit Recognition ===" << std::endl;
+    std::cout << "Loading MNIST dataset..." << std::endl;
+
+    auto trainSamples = loadMNIST("data/mnist/train-images-idx3-ubyte", "data/mnist/train-labels-idx1-ubyte");
+    auto testSamples = loadMNIST("data/mnist/t10k-images-idx3-ubyte", "data/mnist/t10k-labels-idx1-ubyte");
+
+    if (trainSamples.empty() || testSamples.empty()) return;
+
+    nn::DataLoader trainLoader(trainSamples, 64);
+    nn::DataLoader testLoader(testSamples, 64);
+
+    std::cout << "Train set: " << trainSamples.size() << " samples" << std::endl;
+    std::cout << "Test set: " << testSamples.size() << " samples" << std::endl;
+
+    nn::Sequential model;
+    model.add(std::make_unique<nn::Linear>(784, 128));
+    model.add(nn::Activation::ReLU());
+    model.add(std::make_unique<nn::Linear>(128, 10));
+    model.add(nn::Activation::Softmax());
+
+    auto params = model.parameters();
+    nn::SGD optimizer(0.05f); // lr=0.05
+    
+    int maxEpochs = 100;
+    g_stopTraining = false;
+    std::signal(SIGINT, handleSigInt);
+
+    for (int epoch = 1; epoch <= maxEpochs; ++epoch) {
+        if (g_stopTraining) break;
+        
+        trainLoader.shuffle();
+        float epochLoss = 0.0f;
+        int correct = 0;
+        int total = 0;
+
+        auto start = std::chrono::high_resolution_clock::now();
+
+        for (int batch = 0; batch < trainLoader.numBatches(); ++batch) {
+            if (g_stopTraining) break;
+            auto batchSamples = trainLoader.getBatch(batch);
+            int batchSize = static_cast<int>(batchSamples.size());
+
+            nn::Tensor X({batchSize, 784});
+            nn::Tensor Y({batchSize, 10});
+            for (int s = 0; s < batchSize; ++s) {
+                for (int j = 0; j < 784; ++j) {
+                    X({s, j}) = batchSamples[s].features.flat(j);
+                }
+                for (int j = 0; j < 10; ++j) {
+                    Y({s, j}) = batchSamples[s].label.flat(j);
+                }
+            }
+
+            nn::Tensor yHat = model.forward(X);
+            
+            float batchLoss = 0.0f;
+            nn::Tensor grad({batchSize, 10});
+            for (int s = 0; s < batchSize; ++s) {
+                int predClass = 0;
+                int trueClass = 0;
+                float maxProb = -1.0f;
+                
+                for (int j = 0; j < 10; ++j) {
+                    float y_pred = yHat({s, j});
+                    float y_true = Y({s, j});
+                    
+                    if (y_pred > maxProb) { maxProb = y_pred; predClass = j; }
+                    if (y_true > 0.5f) { trueClass = j; batchLoss -= std::log(y_pred + 1e-7f); }
+                    
+                    grad({s, j}) = -y_true / (y_pred + 1e-7f) / static_cast<float>(batchSize);
+                }
+                
+                if (predClass == trueClass) correct++;
+                total++;
+            }
+            epochLoss += batchLoss / static_cast<float>(batchSize);
+
+            model.backward(grad);
+            optimizer.step(params);
+            optimizer.zeroGrad(params);
+        }
+
+        auto end = std::chrono::high_resolution_clock::now();
+        std::chrono::duration<double> epochTime = end - start;
+
+        if (total > 0) {
+            epochLoss /= trainLoader.numBatches();
+            float accuracy = 100.0f * correct / total;
+            std::cout << "  Epoch " << epoch << " | Time: " << epochTime.count() << "s | Train Loss: " << epochLoss 
+                      << " | Train Acc: " << accuracy << "%" << std::endl;
+        }
+    }
+    
+    // Evaluate on test set
+    int correct = 0;
+    int total = 0;
+    for (int batch = 0; batch < testLoader.numBatches(); ++batch) {
+        auto batchSamples = testLoader.getBatch(batch);
+        int batchSize = static_cast<int>(batchSamples.size());
+        nn::Tensor X({batchSize, 784});
+        nn::Tensor Y({batchSize, 10});
+        for (int s = 0; s < batchSize; ++s) {
+            for (int j = 0; j < 784; ++j) { X({s, j}) = batchSamples[s].features.flat(j); }
+            for (int j = 0; j < 10; ++j) { Y({s, j}) = batchSamples[s].label.flat(j); }
+        }
+        nn::Tensor yHat = model.forward(X);
+        for (int s = 0; s < batchSize; ++s) {
+            int predClass = 0;
+            int trueClass = 0;
+            float maxProb = -1.0f;
+            for (int j = 0; j < 10; ++j) {
+                if (yHat({s, j}) > maxProb) { maxProb = yHat({s, j}); predClass = j; }
+                if (Y({s, j}) > 0.5f) { trueClass = j; }
+            }
+            if (predClass == trueClass) correct++;
+            total++;
+        }
+    }
+    std::cout << "  Test Accuracy: " << (100.0f * correct / total) << "%" << std::endl;
+
+    std::cout << "\n=== Interactive MNIST Tester ===" << std::endl;
+    std::cout << "Press Enter to view and predict a random test image, or type 'q' to quit." << std::endl;
+    std::string input;
+    std::mt19937 rng(std::random_device{}());
+    std::uniform_int_distribution<int> dist(0, testSamples.size() - 1);
+
+    while (true) {
+        std::getline(std::cin, input);
+        if (input == "q" || input == "Q") break;
+
+        int idx = dist(rng);
+        const auto& sample = testSamples[idx];
+        
+        std::cout << "\nImage " << idx << ":" << std::endl;
+        for (int r = 0; r < 28; ++r) {
+            for (int c = 0; c < 28; ++c) {
+                float val = sample.features.flat(r * 28 + c);
+                if (val > 0.7f) std::cout << "@@";
+                else if (val > 0.4f) std::cout << "##";
+                else if (val > 0.1f) std::cout << "..";
+                else std::cout << "  ";
+            }
+            std::cout << std::endl;
+        }
+
+        nn::Tensor X({1, 784});
+        for (int j = 0; j < 784; ++j) {
+            X({0, j}) = sample.features.flat(j);
+        }
+        
+        nn::Tensor yHat = model.forward(X);
+        
+        int trueClass = 0;
+        for (int j = 0; j < 10; ++j) {
+            if (sample.label.flat(j) > 0.5f) trueClass = j;
+        }
+        
+        int predClass = 0;
+        float maxProb = -1.0f;
+        std::cout << "\nClass Probabilities:" << std::endl;
+        for (int j = 0; j < 10; ++j) {
+            float prob = yHat({0, j});
+            std::cout << "  [" << j << "]: " << (prob * 100.0f) << "%" << std::endl;
+            if (prob > maxProb) {
+                maxProb = prob;
+                predClass = j;
+            }
+        }
+        
+        std::cout << "---------------------------------" << std::endl;
+        std::cout << "True Label: " << trueClass << std::endl;
+        if (predClass == trueClass) {
+            std::cout << "Prediction: " << predClass << " (CORRECT \u2714) - Confidence: " << (maxProb * 100.0f) << "%" << std::endl;
+        } else {
+            std::cout << "Prediction: " << predClass << " (WRONG \u2718) - Confidence: " << (maxProb * 100.0f) << "%" << std::endl;
+        }
+        std::cout << "---------------------------------" << std::endl;
+        std::cout << "\nPress Enter for next, 'q' to quit...";
+    }
 }
 
 int main() {
@@ -767,11 +1003,13 @@ int main() {
     }
     std::cout << std::endl;
 
-    runTrainingDemo();
+    // runTrainingDemo();
     
-    // runBenchmark();
+    runBenchmark();
     
     // runComplexRegressionDemo();
+
+    // runMnistDemo();
 
     std::cout << "================================================================" << std::endl;
     std::cout << "   Phase 1 Complete — All systems operational" << std::endl;
