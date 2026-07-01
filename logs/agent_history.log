@@ -236,3 +236,19 @@ Summary of Changes:
 - Fully implemented `Tensor::backward()` utilizing a reverse topological sort (DFS) and gradient accumulation map.
 - Fully implemented Dual Dispatch eager operator overloads (+, -, *, /) and `matmul` function to execute eagerly using `Device::activeBackend` and attach their respective `GradFn` objects when `requiresGrad` is true.
 ---
+[2026-07-01 22:55:00] Task: Fused Autograd Implementation & Correctness Fixes
+Prompt: Review all the potential changes, make an evaluation based on performance, and giving back the full plan.
+Files Modified:
+- include/nn/Autograd/AutogradMeta.hpp (NEW)
+- include/nn/Autograd/ExprBackward.hpp (NEW)
+- include/nn/Tensor/Tensor.hpp
+- src/Tensor/Tensor.cpp
+- include/nn/Tensor/Expression.hpp
+- tests/test_nn.cpp
+Summary of Changes:
+- Solved the critical AutogradMeta shared-identity gradient bug by wrapping Tensor autograd fields in a shared struct. All shallow copies/views of a Tensor now correctly share gradient accumulator memory.
+- Implemented propagate_grad / propagate_grad_neon across all expression templates (Add, Sub, Mul, Div, ScalarMul, ScalarAdd), enabling fused SIMD gradient calculations in a single pass.
+- Implemented LazyTensor wrapper for explicit lazy Expression Template opt-in (.lazy() method).
+- Created ExprBackward templated class to evaluate gradients directly into leaf tensors with zero intermediate memory allocations, avoiding double accumulation inside Tensor::backward().
+- Verified correct gradient calculations for fused expressions against numerical gradient checks in unit tests.
+---

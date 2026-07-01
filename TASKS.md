@@ -73,7 +73,7 @@
 - [ ] **3.18** Implement `DataLoader` iterator (`begin()`/`end()`, range-for over batches)
 - [x] **3.19** Add `LeakyReLU(alpha)` and `Softmax` activation functions
 - [ ] **3.20** Update `main.cpp` — demo all patterns with comments identifying each one
-- [ ] **3.21** Verify autograd gradients with numerical gradient check (ε=1e-4)
+- [x] **3.21** Verify autograd gradients with numerical gradient check (ε=1e-4)
 - [ ] **3.22** Git commit: `feat: Phase 3 complete — 13 design patterns + autograd`
 
 ---
