@@ -19,6 +19,10 @@ public:
     // computes the gradient of the loss with respect to each of the inputs.
     // Returns a vector of gradients, one for each input.
     virtual std::vector<Tensor> backward(const Tensor& gradOutput) = 0;
+
+    // Returns the inputs to this operation, required for building the computational graph
+    // during topological sort.
+    virtual std::vector<Tensor> inputs() const = 0;
 };
 
 } // namespace nn

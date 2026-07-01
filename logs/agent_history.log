@@ -220,3 +220,19 @@ Summary of Changes:
 - Designed dual-dispatch architecture for Phase 3 autograd: expression templates for non-grad ops, eager Backend for grad-tracked ops
 - All 10 smoke tests + 6 unit tests pass
 ---
+[2026-07-01 00:12:00] Task: Phase 3 Autograd Scaffolding & Dual Dispatch Implementation
+Prompt: implement Dual Dispatch, how will it react, implement for me
+Files Modified: 
+- include/nn/Autograd/GradFn.hpp
+- include/nn/Autograd/ArithmeticOps.hpp
+- include/nn/Autograd/MatMulBackward.hpp
+- include/nn/Autograd/ActivationOps.hpp
+- src/Autograd/ActivationOps.cpp
+- src/Tensor/Tensor.cpp
+Summary of Changes:
+- Added `inputs()` virtual method to `GradFn` interface to enable graph traversal.
+- Implemented `inputs()` for all Backward nodes (Add, Sub, Mul, Div, MatMul, Relu, Sigmoid, Tanh, Softmax).
+- Modified `Tensor` copy constructor and assignment operator to correctly copy `grad_` and `gradFn_` pointers so graph history isn't lost during node storage.
+- Fully implemented `Tensor::backward()` utilizing a reverse topological sort (DFS) and gradient accumulation map.
+- Fully implemented Dual Dispatch eager operator overloads (+, -, *, /) and `matmul` function to execute eagerly using `Device::activeBackend` and attach their respective `GradFn` objects when `requiresGrad` is true.
+---

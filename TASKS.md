@@ -51,13 +51,15 @@
 ## Phase 3: Design Patterns & Features
 > **Goal**: Showcase all 13 design patterns. Add autograd, loss functions, advanced layers.
 
-- [/] **3.1** Implement `GradFn` abstract base class (backward, inputs, name)
-- [/] **3.2** Implement `AddBackward`, `SubBackward`, `MulBackward` GradFn nodes
-- [/] **3.3** Implement `MatMulBackward` GradFn node
-- [/] **3.4** Implement `ActivationBackward` GradFn nodes (ReLU, Sigmoid, Tanh)
-- [/] **3.5** Add `requiresGrad_`, `grad_`, `gradFn_` fields to Tensor
-- [/] **3.6** Wire Tensor operators to create GradFn nodes when requiresGrad is true
-- [/] **3.7** Implement `Tensor::backward()` — topological sort + reverse traversal
+- [x] **3.1** Implement `GradFn` abstract base class (backward, inputs, name)
+- [x] **3.2** Implement `AddBackward`, `SubBackward`, `MulBackward` GradFn nodes
+- [x] Phase 1: Bare-Metal Matrix Math & Base Structure (CPU)
+- [x] Phase 2: Core Computations (SIMD, ThreadPool, Expression Templates)
+- [x] Phase 3: Autograd Scaffolding & Computational Graph
+  - [x] `GradFn` base and concrete subclasses (e.g., `AddBackward`, `MatMulBackward`).
+  - [x] `Tensor` backward hooks and reverse topological sort (`Tensor::backward()`).
+  - [x] Integrate Eager Dual-Dispatch for operations when `requiresGrad == true`.
+- [x] **3.7** Implement `Tensor::backward()` — topological sort + reverse traversal
 - [ ] **3.8** Implement `Loss` abstract base class (compute, gradient)
 - [ ] **3.9** Implement `MSELoss` (mean squared error with gradient)
 - [ ] **3.10** Implement `CrossEntropyLoss` (with softmax + log-likelihood)

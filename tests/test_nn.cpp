@@ -276,6 +276,50 @@ bool test_model_regression_quadratic() {
     return true;
 }
 
+// ── Test 7: Fused Autograd via Expression Templates ──
+bool test_fused_autograd() {
+    nn::Tensor A({2.0f}, {1});
+    nn::Tensor B({3.0f}, {1});
+    nn::Tensor C({4.0f}, {1});
+
+    A.setRequiresGrad(true);
+    B.setRequiresGrad(true);
+    C.setRequiresGrad(true);
+
+    // T = A * B + C
+    nn::Tensor T = A.lazy() * B.lazy() + C.lazy();
+
+    ASSERT_FLOAT_EQ(T.flat(0), 10.0f, 1e-5f);
+    ASSERT_TRUE(T.requiresGrad());
+    ASSERT_TRUE(T.gradFn() != nullptr);
+
+    T.backward(nn::Tensor({1.0f}, {1}));
+
+    ASSERT_TRUE(A.grad() != nullptr);
+    ASSERT_TRUE(B.grad() != nullptr);
+    ASSERT_TRUE(C.grad() != nullptr);
+
+    ASSERT_FLOAT_EQ(A.grad()->flat(0), 3.0f, 1e-5f);
+    ASSERT_FLOAT_EQ(B.grad()->flat(0), 2.0f, 1e-5f);
+    ASSERT_FLOAT_EQ(C.grad()->flat(0), 1.0f, 1e-5f);
+
+    // Reset grads and test A + B + C
+    A.setGrad(nullptr);
+    B.setGrad(nullptr);
+    C.setGrad(nullptr);
+
+    nn::Tensor T2 = A.lazy() + B.lazy() + C.lazy();
+    ASSERT_FLOAT_EQ(T2.flat(0), 9.0f, 1e-5f);
+
+    T2.backward(nn::Tensor({1.0f}, {1}));
+
+    ASSERT_FLOAT_EQ(A.grad()->flat(0), 1.0f, 1e-5f);
+    ASSERT_FLOAT_EQ(B.grad()->flat(0), 1.0f, 1e-5f);
+    ASSERT_FLOAT_EQ(C.grad()->flat(0), 1.0f, 1e-5f);
+
+    return true;
+}
+
 int main() {
     std::cout << "========================================================\n";
     std::cout << "                NN LIBRARY UNIT TESTS                   \n";
@@ -287,6 +331,7 @@ int main() {
     RUN_TEST(test_vector_operations);
     RUN_TEST(test_model_regression_linear);
     RUN_TEST(test_model_regression_quadratic);
+    RUN_TEST(test_fused_autograd);
 
     std::cout << "========================================================\n";
     std::cout << "              ALL TESTS PASSED SUCCESSFULLY!            \n";

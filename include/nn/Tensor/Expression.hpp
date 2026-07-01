@@ -13,6 +13,8 @@
 
 namespace nn {
 
+class Tensor;
+
 // CRTP Base class for all Tensors and Expressions
 template <typename Derived>
 class TensorBase {
@@ -35,15 +37,28 @@ class AddExpr : public TensorBase<AddExpr<LHS, RHS>> {
     float operator[](size_t i) const { return lhs_[i] + rhs_[i]; }
 
 #ifdef __ARM_NEON
-    // NEON: compose vaddq_f32 through the expression tree
     float32x4_t eval_neon(size_t i) const {
         return vaddq_f32(lhs_.eval_neon(i), rhs_.eval_neon(i));
     }
+    void propagate_grad_neon(size_t i, float32x4_t grad) const {
+        lhs_.propagate_grad_neon(i, grad);
+        rhs_.propagate_grad_neon(i, grad);
+    }
 #endif
 
+    void propagate_grad(size_t i, float grad) const {
+        lhs_.propagate_grad(i, grad);
+        rhs_.propagate_grad(i, grad);
+    }
+
+    void collect_leaves(std::vector<Tensor*>& leaves) const {
+        lhs_.collect_leaves(leaves);
+        rhs_.collect_leaves(leaves);
+    }
+
    private:
-    const LHS& lhs_;
-    const RHS& rhs_;
+    LHS lhs_;
+    RHS rhs_;
 };
 
 template <TensorExpression LHS, TensorExpression RHS>
@@ -65,11 +80,25 @@ class SubExpr : public TensorBase<SubExpr<LHS, RHS>> {
     float32x4_t eval_neon(size_t i) const {
         return vsubq_f32(lhs_.eval_neon(i), rhs_.eval_neon(i));
     }
+    void propagate_grad_neon(size_t i, float32x4_t grad) const {
+        lhs_.propagate_grad_neon(i, grad);
+        rhs_.propagate_grad_neon(i, vnegq_f32(grad));
+    }
 #endif
 
+    void propagate_grad(size_t i, float grad) const {
+        lhs_.propagate_grad(i, grad);
+        rhs_.propagate_grad(i, -grad);
+    }
+
+    void collect_leaves(std::vector<Tensor*>& leaves) const {
+        lhs_.collect_leaves(leaves);
+        rhs_.collect_leaves(leaves);
+    }
+
    private:
-    const LHS& lhs_;
-    const RHS& rhs_;
+    LHS lhs_;
+    RHS rhs_;
 };
 
 template <TensorExpression LHS, TensorExpression RHS>
@@ -91,11 +120,25 @@ class MulExpr : public TensorBase<MulExpr<LHS, RHS>> {
     float32x4_t eval_neon(size_t i) const {
         return vmulq_f32(lhs_.eval_neon(i), rhs_.eval_neon(i));
     }
+    void propagate_grad_neon(size_t i, float32x4_t grad) const {
+        lhs_.propagate_grad_neon(i, vmulq_f32(grad, rhs_.eval_neon(i)));
+        rhs_.propagate_grad_neon(i, vmulq_f32(grad, lhs_.eval_neon(i)));
+    }
 #endif
 
+    void propagate_grad(size_t i, float grad) const {
+        lhs_.propagate_grad(i, grad * rhs_[i]);
+        rhs_.propagate_grad(i, grad * lhs_[i]);
+    }
+
+    void collect_leaves(std::vector<Tensor*>& leaves) const {
+        lhs_.collect_leaves(leaves);
+        rhs_.collect_leaves(leaves);
+    }
+
    private:
-    const LHS& lhs_;
-    const RHS& rhs_;
+    LHS lhs_;
+    RHS rhs_;
 };
 
 template <TensorExpression LHS, TensorExpression RHS>
@@ -116,21 +159,49 @@ class DivExpr : public TensorBase<DivExpr<LHS, RHS>> {
 #ifdef __ARM_NEON
     float32x4_t eval_neon(size_t i) const {
 #if defined(__aarch64__)
-        // AArch64 has native vdivq_f32
         return vdivq_f32(lhs_.eval_neon(i), rhs_.eval_neon(i));
 #else
-        // ARMv7: reciprocal approximation + Newton-Raphson refinement
         float32x4_t b = rhs_.eval_neon(i);
         float32x4_t rec = vrecpeq_f32(b);
         rec = vmulq_f32(vrecpsq_f32(b, rec), rec);
         return vmulq_f32(lhs_.eval_neon(i), rec);
 #endif
     }
+    void propagate_grad_neon(size_t i, float32x4_t grad) const {
+#if defined(__aarch64__)
+        float32x4_t r = rhs_.eval_neon(i);
+        lhs_.propagate_grad_neon(i, vdivq_f32(grad, r));
+        float32x4_t l = lhs_.eval_neon(i);
+        float32x4_t grad_r = vnegq_f32(vdivq_f32(vmulq_f32(grad, l), vmulq_f32(r, r)));
+        rhs_.propagate_grad_neon(i, grad_r);
+#else
+        float32x4_t r = rhs_.eval_neon(i);
+        float32x4_t rec = vrecpeq_f32(r);
+        rec = vmulq_f32(vrecpsq_f32(r, rec), rec);
+        lhs_.propagate_grad_neon(i, vmulq_f32(grad, rec));
+        
+        float32x4_t l = lhs_.eval_neon(i);
+        float32x4_t rec2 = vmulq_f32(rec, rec);
+        float32x4_t grad_r = vmulq_f32(vnegq_f32(vmulq_f32(grad, l)), rec2);
+        rhs_.propagate_grad_neon(i, grad_r);
+#endif
+    }
 #endif
 
+    void propagate_grad(size_t i, float grad) const {
+        float r = rhs_[i];
+        lhs_.propagate_grad(i, grad / r);
+        rhs_.propagate_grad(i, -grad * lhs_[i] / (r * r));
+    }
+
+    void collect_leaves(std::vector<Tensor*>& leaves) const {
+        lhs_.collect_leaves(leaves);
+        rhs_.collect_leaves(leaves);
+    }
+
    private:
-    const LHS& lhs_;
-    const RHS& rhs_;
+    LHS lhs_;
+    RHS rhs_;
 };
 
 template <TensorExpression LHS, TensorExpression RHS>
@@ -150,13 +221,23 @@ class ScalarMulExpr : public TensorBase<ScalarMulExpr<LHS>> {
 
 #ifdef __ARM_NEON
     float32x4_t eval_neon(size_t i) const {
-        // Broadcast scalar to all 4 NEON lanes, multiply with LHS
         return vmulq_f32(lhs_.eval_neon(i), vdupq_n_f32(scalar_));
+    }
+    void propagate_grad_neon(size_t i, float32x4_t grad) const {
+        lhs_.propagate_grad_neon(i, vmulq_f32(grad, vdupq_n_f32(scalar_)));
     }
 #endif
 
+    void propagate_grad(size_t i, float grad) const {
+        lhs_.propagate_grad(i, grad * scalar_);
+    }
+
+    void collect_leaves(std::vector<Tensor*>& leaves) const {
+        lhs_.collect_leaves(leaves);
+    }
+
    private:
-    const LHS& lhs_;
+    LHS lhs_;
     float scalar_;
 };
 
@@ -184,10 +265,21 @@ class ScalarAddExpr : public TensorBase<ScalarAddExpr<LHS>> {
     float32x4_t eval_neon(size_t i) const {
         return vaddq_f32(lhs_.eval_neon(i), vdupq_n_f32(scalar_));
     }
+    void propagate_grad_neon(size_t i, float32x4_t grad) const {
+        lhs_.propagate_grad_neon(i, grad);
+    }
 #endif
 
+    void propagate_grad(size_t i, float grad) const {
+        lhs_.propagate_grad(i, grad);
+    }
+
+    void collect_leaves(std::vector<Tensor*>& leaves) const {
+        lhs_.collect_leaves(leaves);
+    }
+
    private:
-    const LHS& lhs_;
+    LHS lhs_;
     float scalar_;
 };
 

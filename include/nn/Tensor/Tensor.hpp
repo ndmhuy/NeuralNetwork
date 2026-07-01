@@ -2,6 +2,7 @@
 
 #include "nn/Tensor/Storage.hpp"
 #include "nn/Tensor/Expression.hpp"
+#include "nn/Autograd/AutogradMeta.hpp"
 #include <functional>
 #include <initializer_list>
 #include <memory>
@@ -12,9 +13,12 @@ namespace nn {
 class Backend;  // Forward declaration
 class GradFn;   // Forward declaration
 
+class LazyTensor;
+
 class Tensor : public TensorBase<Tensor> {
    public:
     // ── Constructors ──
+    Tensor() = default;
     // Create a zero-filled tensor with the given shape
     explicit Tensor(std::vector<int> shape);
     // Create a tensor from existing data with the given shape
@@ -87,17 +91,35 @@ class Tensor : public TensorBase<Tensor> {
     void fill(float value);
 
     // ── Autograd ──
-    bool requiresGrad() const { return requiresGrad_; }
-    void setRequiresGrad(bool val) { requiresGrad_ = val; }
-    
-    std::shared_ptr<Tensor> grad() const { return grad_; }
-    void setGrad(std::shared_ptr<Tensor> g) { grad_ = g; }
+    // All copies of a Tensor share the same AutogradMeta via shared_ptr.
+    // This means setting grad on a copy (e.g., inside a GradFn node)
+    // correctly updates the original leaf tensor.
+    bool requiresGrad() const { return meta_ && meta_->requiresGrad; }
+    void setRequiresGrad(bool val) { ensureMeta(); meta_->requiresGrad = val; }
 
-    std::shared_ptr<GradFn> gradFn() const { return gradFn_; }
-    void setGradFn(std::shared_ptr<GradFn> fn) { gradFn_ = fn; }
+    std::shared_ptr<Tensor> grad() const { return meta_ ? meta_->grad : nullptr; }
+    void setGrad(std::shared_ptr<Tensor> g) { ensureMeta(); meta_->grad = g; }
+
+    std::shared_ptr<GradFn> gradFn() const { return meta_ ? meta_->gradFn : nullptr; }
+    void setGradFn(std::shared_ptr<GradFn> fn) { ensureMeta(); meta_->gradFn = fn; }
+
+    // Access to raw meta pointer (for identity checks in backward)
+    AutogradMeta* meta() const { return meta_.get(); }
 
     // Computes gradients traversing the computational graph backwards
-    void backward(const Tensor& gradient = Tensor());
+    void backward(const Tensor& gradient);
+
+    // Propagate gradients to leaf nodes (for Fused Autograd)
+    void propagate_grad(size_t i, float grad) const;
+#ifdef __ARM_NEON
+    void propagate_grad_neon(size_t i, float32x4_t grad) const;
+#endif
+
+    // Collect leaves for fused autograd
+    void collect_leaves(std::vector<Tensor*>& leaves) const;
+
+    // Opt into lazy Expression Template dispatch
+    LazyTensor lazy() const;
 
    protected:
     std::shared_ptr<Storage> storage_;
@@ -106,9 +128,12 @@ class Tensor : public TensorBase<Tensor> {
     int offset_{0};
     int size_{0};  // Cached — avoids recomputing via std::accumulate per operator call
 
-    bool requiresGrad_{false};
-    std::shared_ptr<Tensor> grad_;
-    std::shared_ptr<GradFn> gradFn_;
+    std::shared_ptr<AutogradMeta> meta_;  // Shared autograd identity
+
+    // Lazily create AutogradMeta on first autograd use
+    void ensureMeta() {
+        if (!meta_) meta_ = std::make_shared<AutogradMeta>();
+    }
 
     // Helper: compute strides from shape (row-major / C-contiguous)
     static std::vector<int> computeStrides(const std::vector<int>& shape);
@@ -119,6 +144,35 @@ class Tensor : public TensorBase<Tensor> {
     // Protected constructor for creating views (shared storage, custom offset/strides)
     Tensor(std::shared_ptr<Storage> storage, std::vector<int> shape, std::vector<int> strides, int offset);
 };
+
+// ── LazyTensor Definition ──
+class LazyTensor : public TensorBase<LazyTensor> {
+   public:
+    explicit LazyTensor(Tensor tensor) : tensor_(std::move(tensor)) {}
+
+    const std::vector<int>& shape() const { return tensor_.shape(); }
+    float operator[](size_t i) const { return tensor_[i]; }
+
+#ifdef __ARM_NEON
+    float32x4_t eval_neon(size_t i) const { return tensor_.eval_neon(i); }
+    void propagate_grad_neon(size_t i, float32x4_t grad) const { tensor_.propagate_grad_neon(i, grad); }
+#endif
+
+    void propagate_grad(size_t i, float grad) const { tensor_.propagate_grad(i, grad); }
+
+    void collect_leaves(std::vector<Tensor*>& leaves) const {
+        tensor_.collect_leaves(leaves);
+    }
+
+    const Tensor& tensor() const { return tensor_; }
+
+   private:
+    Tensor tensor_;
+};
+
+inline LazyTensor Tensor::lazy() const {
+    return LazyTensor(*this);
+}
 
 // Free function: matrix multiplication  (dispatches to Backend)
 Tensor matmul(const Tensor& A, const Tensor& B);
@@ -136,6 +190,7 @@ Tensor operator/(const Tensor& lhs, const Tensor& rhs);
 
 // Implementation of template methods
 #include "nn/Core/ThreadPool.hpp"
+#include "nn/Autograd/ExprBackward.hpp"
 
 namespace nn {
 
@@ -162,6 +217,29 @@ Tensor& Tensor::operator=(const Expr& expr) {
             dst[i] = expr[i];
         }
     });
+
+    // Check if any leaf in the expression tree requires gradients.
+    // If so, we build a fused autograd node for the entire expression tree.
+    std::vector<Tensor*> leaves;
+    expr.collect_leaves(leaves);
+    bool anyRequiresGrad = false;
+    for (Tensor* leaf : leaves) {
+        if (leaf->requiresGrad()) {
+            anyRequiresGrad = true;
+            break;
+        }
+    }
+
+    if (anyRequiresGrad) {
+        setRequiresGrad(true);
+        setGradFn(std::make_shared<ExprBackward<Expr>>(expr));
+    } else {
+        if (meta_) {
+            meta_->requiresGrad = false;
+            meta_->gradFn = nullptr;
+        }
+    }
+
     return *this;
 }
 

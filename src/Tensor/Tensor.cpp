@@ -1,9 +1,15 @@
 #include "nn/Tensor/Tensor.hpp"
 #include "nn/Core/Device.hpp"
+#include "nn/Autograd/AutogradMeta.hpp"
+#include "nn/Autograd/ArithmeticOps.hpp"
+#include "nn/Autograd/MatMulBackward.hpp"
 #include <algorithm>
 #include <numeric>
 #include <stdexcept>
 #include <span>
+#include <unordered_set>
+#include <unordered_map>
+#include <functional>
 
 namespace nn {
 
@@ -57,6 +63,9 @@ Tensor::Tensor(std::shared_ptr<Storage> storage, std::vector<int> shape, std::ve
       size_(computeSize(shape_)) {}
 
 // ── Copy semantics (view / shared storage) ──
+// Copies share both Storage (Flyweight) AND AutogradMeta (shared identity).
+// This is critical: when a GradFn stores a copy of a tensor, setting grad
+// on that copy must update the original tensor's grad too.
 
 Tensor::Tensor(const Tensor& other)
     : storage_(other.storage_),
@@ -64,8 +73,7 @@ Tensor::Tensor(const Tensor& other)
       strides_(other.strides_),
       offset_(other.offset_),
       size_(other.size_),
-      requiresGrad_(other.requiresGrad_) {
-    // Note: grad_ is NOT copied (intentional — PyTorch behaviour)
+      meta_(other.meta_) {
 }
 
 Tensor& Tensor::operator=(const Tensor& other) {
@@ -75,7 +83,7 @@ Tensor& Tensor::operator=(const Tensor& other) {
         strides_ = other.strides_;
         offset_ = other.offset_;
         size_ = other.size_;
-        requiresGrad_ = other.requiresGrad_;
+        meta_ = other.meta_;
     }
     return *this;
 }
@@ -245,36 +253,176 @@ Tensor matmul(const Tensor& A, const Tensor& B) {
     Device::activeBackend()->matmul(std::span<const float>(A.rawData(), M * K),
                                     std::span<const float>(B.rawData(), K * N), std::span<float>(C.rawData(), M * N), M,
                                     K, N);
+    
+    if (A.requiresGrad() || B.requiresGrad()) {
+        C.setRequiresGrad(true);
+        C.setGradFn(std::make_shared<MatMulBackward>(A, B));
+    }
+    
     return C;
 }
 
 // ── Autograd ──
 
 void Tensor::backward(const Tensor& gradient) {
-    // TODO: Implement reverse topological sort and gradient propagation
+    if (!requiresGrad()) return;
+
+    Tensor grad = gradient;
+    if (grad.size() == 0) {
+        grad = Tensor(shape_);
+        grad.fill(1.0f);
+    }
+
+    // Accumulate gradient into this tensor's shared meta
+    if (!meta_->grad) {
+        meta_->grad = std::make_shared<Tensor>(grad);
+    } else {
+        *meta_->grad += grad;
+    }
+
+    auto rootGradFn = gradFn();
+    if (!rootGradFn) return;
+
+    // Topological sort via DFS on GradFn nodes
+    std::vector<GradFn*> topo;
+    std::unordered_set<GradFn*> visited;
+
+    std::function<void(GradFn*)> build_topo = [&](GradFn* v) {
+        if (!v) return;
+        if (visited.find(v) == visited.end()) {
+            visited.insert(v);
+            for (const Tensor& child : v->inputs()) {
+                if (child.gradFn()) {
+                    build_topo(child.gradFn().get());
+                }
+            }
+            topo.push_back(v);
+        }
+    };
+
+    build_topo(rootGradFn.get());
+    std::reverse(topo.begin(), topo.end());
+
+    // Map GradFn* -> accumulated gradient flowing into that node
+    std::unordered_map<GradFn*, Tensor> node_gradients;
+    node_gradients[rootGradFn.get()] = grad;
+
+    for (GradFn* node : topo) {
+        Tensor gradOutput = node_gradients[node];
+        std::vector<Tensor> input_grads = node->backward(gradOutput);
+        std::vector<Tensor> inputs = node->inputs();
+        bool isExpr = (node->name() == "ExprBackward");
+
+        for (size_t i = 0; i < inputs.size(); ++i) {
+            Tensor& input = inputs[i];
+            if (input.requiresGrad()) {
+                // Accumulate gradient into the shared AutogradMeta if not already done by ExprBackward.
+                if (!isExpr) {
+                    if (!input.grad()) {
+                        input.setGrad(std::make_shared<Tensor>(input_grads[i]));
+                    } else {
+                        *input.grad() += input_grads[i];
+                    }
+                }
+
+                // Propagate to child GradFn nodes
+                if (input.gradFn()) {
+                    GradFn* child_fn = input.gradFn().get();
+                    if (node_gradients.find(child_fn) == node_gradients.end()) {
+                        node_gradients[child_fn] = input_grads[i];
+                    } else {
+                        node_gradients[child_fn] += input_grads[i];
+                    }
+                }
+            }
+        }
+    }
 }
 
 // ── Eager Operator Overloads (Autograd Dual-Dispatch) ──
 
 Tensor operator+(const Tensor& lhs, const Tensor& rhs) {
-    // TODO: Implement eager dispatch (Device::activeBackend()->add)
-    // and attach AddBackward if requiresGrad is true on either operand.
-    return Tensor({1}); 
+    if (lhs.shape() != rhs.shape()) throw std::invalid_argument("Shapes must match for addition");
+    Tensor out(lhs.shape());
+    Device::activeBackend()->add(
+        std::span<const float>(lhs.rawData(), lhs.size()),
+        std::span<const float>(rhs.rawData(), rhs.size()),
+        std::span<float>(out.rawData(), out.size())
+    );
+    if (lhs.requiresGrad() || rhs.requiresGrad()) {
+        out.setRequiresGrad(true);
+        out.setGradFn(std::make_shared<AddBackward>(lhs, rhs));
+    }
+    return out; 
 }
 
 Tensor operator-(const Tensor& lhs, const Tensor& rhs) {
-    // TODO: Implement eager dispatch and attach SubBackward
-    return Tensor({1});
+    if (lhs.shape() != rhs.shape()) throw std::invalid_argument("Shapes must match for subtraction");
+    Tensor out(lhs.shape());
+    Device::activeBackend()->sub(
+        std::span<const float>(lhs.rawData(), lhs.size()),
+        std::span<const float>(rhs.rawData(), rhs.size()),
+        std::span<float>(out.rawData(), out.size())
+    );
+    if (lhs.requiresGrad() || rhs.requiresGrad()) {
+        out.setRequiresGrad(true);
+        out.setGradFn(std::make_shared<SubBackward>(lhs, rhs));
+    }
+    return out;
 }
 
 Tensor operator*(const Tensor& lhs, const Tensor& rhs) {
-    // TODO: Implement eager dispatch and attach MulBackward
-    return Tensor({1});
+    if (lhs.shape() != rhs.shape()) throw std::invalid_argument("Shapes must match for multiplication");
+    Tensor out(lhs.shape());
+    Device::activeBackend()->mul(
+        std::span<const float>(lhs.rawData(), lhs.size()),
+        std::span<const float>(rhs.rawData(), rhs.size()),
+        std::span<float>(out.rawData(), out.size())
+    );
+    if (lhs.requiresGrad() || rhs.requiresGrad()) {
+        out.setRequiresGrad(true);
+        out.setGradFn(std::make_shared<MulBackward>(lhs, rhs));
+    }
+    return out;
 }
 
 Tensor operator/(const Tensor& lhs, const Tensor& rhs) {
-    // TODO: Implement eager dispatch and attach DivBackward (or similar)
-    return Tensor({1});
+    if (lhs.shape() != rhs.shape()) throw std::invalid_argument("Shapes must match for division");
+    Tensor out(lhs.shape());
+    Device::activeBackend()->div(
+        std::span<const float>(lhs.rawData(), lhs.size()),
+        std::span<const float>(rhs.rawData(), rhs.size()),
+        std::span<float>(out.rawData(), out.size())
+    );
+    if (lhs.requiresGrad() || rhs.requiresGrad()) {
+        out.setRequiresGrad(true);
+        out.setGradFn(std::make_shared<DivBackward>(lhs, rhs));
+    }
+    return out;
+}
+
+void Tensor::propagate_grad(size_t i, float grad) const {
+    if (meta_ && meta_->requiresGrad) {
+        if (meta_->grad) {
+            meta_->grad->flat(static_cast<int>(i)) += grad;
+        }
+    }
+}
+
+#ifdef __ARM_NEON
+void Tensor::propagate_grad_neon(size_t i, float32x4_t grad) const {
+    if (meta_ && meta_->requiresGrad) {
+        if (meta_->grad) {
+            float* g = meta_->grad->rawData();
+            float32x4_t existing = vld1q_f32(&g[i]);
+            vst1q_f32(&g[i], vaddq_f32(existing, grad));
+        }
+    }
+}
+#endif
+
+void Tensor::collect_leaves(std::vector<Tensor*>& leaves) const {
+    leaves.push_back(const_cast<Tensor*>(this));
 }
 
 }  // namespace nn
