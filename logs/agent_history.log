@@ -251,4 +251,15 @@ Summary of Changes:
 - Implemented LazyTensor wrapper for explicit lazy Expression Template opt-in (.lazy() method).
 - Created ExprBackward templated class to evaluate gradients directly into leaf tensors with zero intermediate memory allocations, avoiding double accumulation inside Tensor::backward().
 - Verified correct gradient calculations for fused expressions against numerical gradient checks in unit tests.
+[2026-07-02 13:23:00] Task: Transcendental Math Expressions Implementation
+Prompt: now implement the rest sin cos log exp etc
+Files Modified:
+- include/nn/Tensor/Expression.hpp
+- include/nn/Tensor/Tensor.hpp
+- tests/test_nn.cpp
+Summary of Changes:
+- Implemented lazy transcendental expression templates (SinExpr, CosExpr, LogExpr, ExpExpr, SqrtExpr) with support for NEON evaluation and backpropagation via propagate_grad / propagate_grad_neon.
+- Vectorized SqrtExpr using hardware-accelerated NEON vsqrtq_f32 (on AArch64) and established safe polynomial/scalar fallback patterns for transcendental SIMD execution.
+- Added free math functions (sin, cos, log, exp, sqrt) wrapping both lazy expressions and eager Tensors (via automatic `.lazy()` wrapper coercion).
+- Verified mathematical output and autograd derivative flows in comprehensive unit tests (test_transcendental_autograd).
 ---
