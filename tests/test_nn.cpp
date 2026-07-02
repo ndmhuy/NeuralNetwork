@@ -320,6 +320,42 @@ bool test_fused_autograd() {
     return true;
 }
 
+// ── Test 8: Transcendental Math Expressions and Autograd ──
+bool test_transcendental_autograd() {
+    nn::Tensor A({0.0f}, {1});
+    nn::Tensor B({0.0f}, {1});
+
+    A.setRequiresGrad(true);
+    B.setRequiresGrad(true);
+
+    // T = sin(A) + cos(B)
+    nn::Tensor T = nn::sin(A) + nn::cos(B);
+    ASSERT_FLOAT_EQ(T.flat(0), 1.0f, 1e-5f);
+
+    T.backward(nn::Tensor({1.0f}, {1}));
+    ASSERT_FLOAT_EQ(A.grad()->flat(0), 1.0f, 1e-5f);   // d(sin A)/dA = cos(0) = 1
+    ASSERT_FLOAT_EQ(B.grad()->flat(0), 0.0f, 1e-5f);   // d(cos B)/dB = -sin(0) = 0
+
+    // Reset grads and test log(exp(A))
+    A.setGrad(nullptr);
+    nn::Tensor T2 = nn::log(nn::exp(A)); // A is 0, exp(0)=1, log(1)=0
+    ASSERT_FLOAT_EQ(T2.flat(0), 0.0f, 1e-5f);
+
+    T2.backward(nn::Tensor({1.0f}, {1}));
+    ASSERT_FLOAT_EQ(A.grad()->flat(0), 1.0f, 1e-5f);   // d(log(exp(x)))/dx = 1
+
+    // Test Sqrt
+    nn::Tensor C({4.0f}, {1});
+    C.setRequiresGrad(true);
+    nn::Tensor T3 = nn::sqrt(C);
+    ASSERT_FLOAT_EQ(T3.flat(0), 2.0f, 1e-5f);
+
+    T3.backward(nn::Tensor({1.0f}, {1}));
+    ASSERT_FLOAT_EQ(C.grad()->flat(0), 0.25f, 1e-5f);  // d(sqrt x)/dx = 1/(2*sqrt(4)) = 0.25
+
+    return true;
+}
+
 int main() {
     std::cout << "========================================================\n";
     std::cout << "                NN LIBRARY UNIT TESTS                   \n";
@@ -332,6 +368,7 @@ int main() {
     RUN_TEST(test_model_regression_linear);
     RUN_TEST(test_model_regression_quadratic);
     RUN_TEST(test_fused_autograd);
+    RUN_TEST(test_transcendental_autograd);
 
     std::cout << "========================================================\n";
     std::cout << "              ALL TESTS PASSED SUCCESSFULLY!            \n";

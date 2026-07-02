@@ -174,6 +174,13 @@ inline LazyTensor Tensor::lazy() const {
     return LazyTensor(*this);
 }
 
+// Allow passing Tensor directly to free math functions
+inline SinExpr<LazyTensor> sin(const Tensor& tensor) { return sin(tensor.lazy()); }
+inline CosExpr<LazyTensor> cos(const Tensor& tensor) { return cos(tensor.lazy()); }
+inline LogExpr<LazyTensor> log(const Tensor& tensor) { return log(tensor.lazy()); }
+inline ExpExpr<LazyTensor> exp(const Tensor& tensor) { return exp(tensor.lazy()); }
+inline SqrtExpr<LazyTensor> sqrt(const Tensor& tensor) { return sqrt(tensor.lazy()); }
+
 // Free function: matrix multiplication  (dispatches to Backend)
 Tensor matmul(const Tensor& A, const Tensor& B);
 
