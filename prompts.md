@@ -99,3 +99,8 @@
 ### Prompt 15: NEON-Fused Expression Templates + Autograd-Ready Architecture
 **Keywords**: eval_neon, float32x4_t, CRTP NEON composition, fused evaluation, dual-dispatch, autograd, Strategy pattern fix
 **Summary**: Implemented a hybrid approach that embeds ARM NEON SIMD directly into each CRTP expression template node via `eval_neon(size_t i) -> float32x4_t`. NEON intrinsics now compose through the expression tree — e.g., `a + b * lr` becomes `vaddq_f32(a_neon, vmulq_f32(b_neon, lr_neon))` in a single fused pass with zero intermediate Tensor allocations. Fixed Linear.cpp's Strategy pattern violation (hardcoded `CPUBackend::instance()` → `Device::activeBackend()`). Designed dual-dispatch architecture for Phase 3 autograd: expression templates for non-grad ops, eager Backend dispatch for grad-tracked ops.
+
+### Prompt 16: Autograd Eager vs Lazy Benchmarking
+**Keywords**: benchmark, eager, lazy, execution time, standard math, transcendental, speedup, thread pool
+**Summary**: Created a CPU benchmark tool (`src/benchmark.cpp`) to compare the forward and backward execution times of eager vs lazy evaluation. Evaluated three mathematical functions of varying complexities across 100k, 1M, and 10M sizes. Results showed that lazy evaluation provides a massive speedup on transcendental functions (up to 1.84×) due to L1/L2 cache locality, while eager evaluation can sometimes be faster on arithmetic expressions at medium sizes due to avoiding redundant sub-expression evaluations in lazy backpropagation.
+

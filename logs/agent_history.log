@@ -263,3 +263,14 @@ Summary of Changes:
 - Added free math functions (sin, cos, log, exp, sqrt) wrapping both lazy expressions and eager Tensors (via automatic `.lazy()` wrapper coercion).
 - Verified mathematical output and autograd derivative flows in comprehensive unit tests (test_transcendental_autograd).
 ---
+[2026-07-03 11:32:00] Task: Autograd Benchmarking
+Prompt: benchmark eager and lazy operations on various functions
+Files Modified:
+- src/benchmark.cpp (NEW)
+- CMakeLists.txt
+Summary of Changes:
+- Created a comprehensive C++ CPU benchmark harness `src/benchmark.cpp` using `std::chrono` to test execution times for both eager and lazy evaluations across multiple vector sizes (100k, 1M, 10M).
+- Benchmarked three mathematical expressions: simple arithmetic `(A + B) * (C - D)`, transcendental math `sin(A) + cos(B) * exp(C)`, and a complex element-wise expression `(A + B) * C / (D - E) + sin(F)`.
+- Verified eager vs lazy execution times for both the forward pass and the backward pass (calling `.backward()` on both).
+- Modified `CMakeLists.txt` to add `nn_benchmark` as an executable compilation target.
+---

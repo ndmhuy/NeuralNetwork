@@ -12,12 +12,13 @@ include_directories(include)
 file(GLOB_RECURSE SRC_FILES "src/*.cpp" "src/*.mm")
 file(GLOB_RECURSE METAL_FILES "src/*.metal")
 
-# Create a list of library source files (excluding main.cpp)
+# Create a list of library source files (excluding main.cpp and benchmark.cpp)
 set(LIB_SRC_FILES ${SRC_FILES})
 list(REMOVE_ITEM LIB_SRC_FILES "${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp")
+list(REMOVE_ITEM LIB_SRC_FILES "${CMAKE_CURRENT_SOURCE_DIR}/src/benchmark.cpp")
 
 # Create the main executable
-add_executable(nn_demo ${SRC_FILES})
+add_executable(nn_demo ${LIB_SRC_FILES} src/main.cpp)
 
 # Enable Objective-C++
 set_source_files_properties(${SRC_FILES} PROPERTIES LANGUAGE CXX)
@@ -50,3 +51,8 @@ if(TEST_FILES)
     add_executable(test_runner ${LIB_SRC_FILES} ${TEST_FILES})
     target_link_libraries(test_runner ${METAL_LIBRARY} ${FOUNDATION_LIBRARY} ${QUARTZCORE_LIBRARY})
 endif()
+
+# Create the benchmark executable
+add_executable(nn_benchmark ${LIB_SRC_FILES} src/benchmark.cpp)
+target_link_libraries(nn_benchmark ${METAL_LIBRARY} ${FOUNDATION_LIBRARY} ${QUARTZCORE_LIBRARY})
+
