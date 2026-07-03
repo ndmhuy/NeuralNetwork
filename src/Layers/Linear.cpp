@@ -19,9 +19,9 @@ namespace nn {
 Linear::Linear(int inputSize, int outputSize)
     : weights_({inputSize, outputSize}),
       bias_({1, outputSize}),
-      weightGrad_({inputSize, outputSize}),
-      biasGrad_({1, outputSize}),
       lastInput_({1}) {
+    weights_.setRequiresGrad(true);
+    bias_.setRequiresGrad(true);
     // Xavier initialization
     float stddev = std::sqrt(2.0f / static_cast<float>(inputSize + outputSize));
     std::mt19937 gen(42);  // Fixed seed for reproducibility
@@ -81,16 +81,22 @@ Tensor Linear::backward(const Tensor& gradOutput) {
     int inSize = lastInput_.shape()[1];
     int outSize = gradOutput.shape()[1];
 
-    // dL/dW = X^T * dL/dY  [inSize x batch] * [batch x outSize] = [inSize x outSize]
-    // Matrix::transpose() is zero-copy (swaps strides only).
-    // We need a contiguous copy for matmul since CPUBackend assumes row-major layout.
+    // dL/dW = X^T * dL/dY
     Matrix inputM = Matrix::fromTensor(lastInput_);
     Tensor inputT = inputM.transpose().contiguous();
-    weightGrad_ = matmul(inputT, gradOutput);
+    Tensor dW = matmul(inputT, gradOutput);
+    if (!weights_.grad()) {
+        weights_.setGrad(std::make_shared<Tensor>(dW));
+    } else {
+        *weights_.grad() += dW;
+    }
 
-    // dL/db = sum of gradOutput along batch dimension  [1 x outSize]
-    biasGrad_.fill(0.0f);
-    float* bgPtr = biasGrad_.rawData();
+    // dL/db = sum of gradOutput along batch dimension
+    if (!bias_.grad()) {
+        bias_.setGrad(std::make_shared<Tensor>(bias_.shape()));
+        bias_.grad()->fill(0.0f);
+    }
+    float* bgPtr = bias_.grad()->rawData();
     const float* goPtr = gradOutput.rawData();
     for (int i = 0; i < batch; ++i) {
         Device::activeBackend()->add(
@@ -108,13 +114,10 @@ Tensor Linear::backward(const Tensor& gradOutput) {
 }
 
 // ── Parameters ──
-// Returns pairs of (parameter, gradient) for the optimizer to update.
-
-std::vector<std::pair<Tensor*, Tensor*>> Linear::parameters() {
-    return {
-        {&weights_, &weightGrad_},
-        {&bias_, &biasGrad_}
-    };
+// Returns parameters for the optimizer to update.
+ 
+std::vector<Tensor*> Linear::parameters() {
+    return {&weights_, &bias_};
 }
 
 } // namespace nn

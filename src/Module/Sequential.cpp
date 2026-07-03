@@ -1,4 +1,4 @@
-#include "nn/Model/Sequential.hpp"
+#include "nn/Module/Sequential.hpp"
 
 namespace nn {
 
@@ -6,6 +6,8 @@ namespace nn {
 // Takes ownership of the layer via unique_ptr (no object slicing).
 
 void Sequential::add(std::unique_ptr<Layer> layer) {
+    std::string name = "layer_" + std::to_string(layers_.size());
+    registerModule(name, layer.get());
     layers_.push_back(std::move(layer));
 }
 
@@ -32,19 +34,6 @@ Tensor Sequential::backward(const Tensor& gradOutput) {
         grad = layers_[i]->backward(grad);
     }
     return grad;
-}
-
-// ── Parameters ──
-// Collects all (parameter, gradient) pairs from all layers.
-// The optimizer iterates over these to update weights.
-
-std::vector<std::pair<Tensor*, Tensor*>> Sequential::parameters() {
-    std::vector<std::pair<Tensor*, Tensor*>> allParams;
-    for (auto& layer : layers_) {
-        auto layerParams = layer->parameters();
-        allParams.insert(allParams.end(), layerParams.begin(), layerParams.end());
-    }
-    return allParams;
 }
 
 } // namespace nn

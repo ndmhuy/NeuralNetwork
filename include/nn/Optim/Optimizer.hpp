@@ -15,16 +15,15 @@ public:
     virtual ~Optimizer() = default;
 
     // Update parameters using their gradients.
-    // Each pair is (parameter tensor*, gradient tensor*).
-    virtual void step(const std::vector<std::pair<Tensor*, Tensor*>>& parameters) = 0;
-
+    virtual void step(const std::vector<Tensor*>& parameters) = 0;
+ 
     // Zero out all gradient tensors. Called before each training step
     // to prevent gradient accumulation across iterations.
-    // In the C# project, this was done inline: grad.SubInPlace(grad, 1.0)
-    // Here we provide a cleaner fill(0) approach.
-    virtual void zeroGrad(const std::vector<std::pair<Tensor*, Tensor*>>& parameters) {
-        for (auto& [param, grad] : parameters) {
-            grad->fill(0.0f);
+    virtual void zeroGrad(const std::vector<Tensor*>& parameters) {
+        for (Tensor* param : parameters) {
+            if (param->grad()) {
+                param->grad()->fill(0.0f);
+            }
         }
     }
 

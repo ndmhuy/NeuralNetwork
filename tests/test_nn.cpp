@@ -9,7 +9,7 @@
 #include "nn/Tensor/Vector.hpp"
 #include "nn/Layers/Linear.hpp"
 #include "nn/Layers/Activation.hpp"
-#include "nn/Model/Sequential.hpp"
+#include "nn/Module/Sequential.hpp"
 #include "nn/Optim/SGD.hpp"
 
 // ── Custom Assertion Harness ──

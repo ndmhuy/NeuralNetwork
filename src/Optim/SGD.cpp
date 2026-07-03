@@ -21,19 +21,20 @@ SGD::SGD(float lr, float momentum) : Optimizer(lr), momentum_(momentum) {}
 // and oscillate less in narrow valleys. This is standard in PyTorch's
 // torch.optim.SGD implementation.
 
-void SGD::step(const std::vector<std::pair<Tensor*, Tensor*>>& parameters) {
+void SGD::step(const std::vector<Tensor*>& parameters) {
     // Lazy-initialize velocity buffers on first call
     if (momentum_ > 0.0f && velocities_.empty()) {
-        for (auto& [param, grad] : parameters) {
+        for (auto* param : parameters) {
             velocities_.push_back(Tensor(param->shape()));
             // velocities start as zeros (from Tensor zero-fill constructor)
         }
     }
-
+ 
     for (int i = 0; i < static_cast<int>(parameters.size()); ++i) {
-        Tensor* param = parameters[i].first;
-        Tensor* grad = parameters[i].second;
-
+        Tensor* param = parameters[i];
+        if (!param->grad()) continue;
+        Tensor* grad = param->grad().get();
+ 
         if (momentum_ > 0.0f) {
             // velocity = momentum * velocity + grad
             Tensor& vel = velocities_[i];

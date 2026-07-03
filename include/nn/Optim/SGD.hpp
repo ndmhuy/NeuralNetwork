@@ -8,7 +8,7 @@ class SGD : public Optimizer {
 public:
     explicit SGD(float lr, float momentum = 0.0f);
 
-    void step(const std::vector<std::pair<Tensor*, Tensor*>>& parameters) override;
+    void step(const std::vector<Tensor*>& parameters) override;
 
 private:
     float momentum_;

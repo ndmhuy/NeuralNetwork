@@ -1,6 +1,6 @@
 #pragma once
 
-#include "nn/Layers/Layer.hpp"
+#include "nn/Module/Layer.hpp"
 #include <memory>
 #include <functional>
 

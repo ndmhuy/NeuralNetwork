@@ -13,7 +13,7 @@
 #include "nn/Tensor/Vector.hpp"
 #include "nn/Layers/Linear.hpp"
 #include "nn/Layers/Activation.hpp"
-#include "nn/Model/Sequential.hpp"
+#include "nn/Module/Sequential.hpp"
 #include "nn/Optim/SGD.hpp"
 #include "nn/Data/DataSample.hpp"
 #include "nn/Data/DataLoader.hpp"
@@ -21,15 +21,11 @@
 std::atomic<bool> g_stopTraining{false};
 static void handleSigInt(int) {
     g_stopTraining = true;
-    std::signal(SIGINT, SIG_DFL); // Second Ctrl+C will kill immediately
+    std::signal(SIGINT, SIG_DFL);  // Second Ctrl+C will kill immediately
 }
 
-static void printASCIIFunctionPlot(
-    const std::string& title,
-    const std::vector<float>& xs,
-    const std::vector<float>& trueYs,
-    const std::vector<float>& predYs
-) {
+static void printASCIIFunctionPlot(const std::string& title, const std::vector<float>& xs,
+                                   const std::vector<float>& trueYs, const std::vector<float>& predYs) {
     const int height = 20;
     const int width = 60;
     std::vector<std::string> grid(height, std::string(width, ' '));
@@ -68,10 +64,10 @@ static void printASCIIFunctionPlot(
 
         // Map to grid coordinates
         int col = static_cast<int>((x - minX) / (maxX - minX) * (width - 1));
-        
+
         int rowTrue = static_cast<int>((ty - minY) / yRange * (height - 1));
-        rowTrue = height - 1 - rowTrue; // Invert y-axis for terminal print (0 is top)
-        
+        rowTrue = height - 1 - rowTrue;  // Invert y-axis for terminal print (0 is top)
+
         int rowPred = static_cast<int>((py - minY) / yRange * (height - 1));
         rowPred = height - 1 - rowPred;
 
@@ -81,7 +77,7 @@ static void printASCIIFunctionPlot(
             }
             if (rowPred >= 0 && rowPred < height) {
                 if (grid[rowPred][col] == '*') {
-                    grid[rowPred][col] = '@'; // Overlap
+                    grid[rowPred][col] = '@';  // Overlap
                 } else if (grid[rowPred][col] == ' ') {
                     grid[rowPred][col] = 'x';
                 }
@@ -100,17 +96,13 @@ static void printASCIIFunctionPlot(
         std::cout << grid[r] << std::endl;
     }
     std::cout << std::string(width + 12, '-') << std::endl;
-    
+
     // Print x-axis labels
-    std::cout << std::setw(8) << "" << "  " 
-              << std::fixed << std::setprecision(1) << minX
-              << std::string(width / 2 - 5, ' ')
-              << (minX + maxX) / 2.0f
-              << std::string(width / 2 - 5, ' ')
-              << maxX << std::endl;
+    std::cout << std::setw(8) << "" << "  " << std::fixed << std::setprecision(1) << minX
+              << std::string(width / 2 - 5, ' ') << (minX + maxX) / 2.0f << std::string(width / 2 - 5, ' ') << maxX
+              << std::endl;
     std::cout << std::endl;
 }
-
 
 // ── Part 1: Smoke Tests ──
 // These verify that the foundational components work correctly
@@ -124,8 +116,12 @@ static bool runSmokeTests() {
     // ── Test 1: Tensor basics ──
     std::cout << "--- Test 1: Tensor Creation & Indexing ---" << std::endl;
     nn::Tensor t({2, 3});
-    t({0, 0}) = 1.0f; t({0, 1}) = 2.0f; t({0, 2}) = 3.0f;
-    t({1, 0}) = 4.0f; t({1, 1}) = 5.0f; t({1, 2}) = 6.0f;
+    t({0, 0}) = 1.0f;
+    t({0, 1}) = 2.0f;
+    t({0, 2}) = 3.0f;
+    t({1, 0}) = 4.0f;
+    t({1, 1}) = 5.0f;
+    t({1, 2}) = 6.0f;
     std::cout << "Tensor shape: [" << t.shape()[0] << " x " << t.shape()[1] << "]" << std::endl;
     std::cout << "t(0,1) = " << t({0, 1}) << " (expected: 2)" << std::endl;
     std::cout << "t(1,2) = " << t({1, 2}) << " (expected: 6)" << std::endl;
@@ -137,12 +133,12 @@ static bool runSmokeTests() {
     nn::Tensor a({1.0f, 2.0f, 3.0f}, {3});
     nn::Tensor b({4.0f, 5.0f, 6.0f}, {3});
     nn::Tensor c = a + b;
-    std::cout << "a + b = [" << c.flat(0) << ", " << c.flat(1) << ", " << c.flat(2)
-              << "] (expected: [5, 7, 9])" << std::endl;
+    std::cout << "a + b = [" << c.flat(0) << ", " << c.flat(1) << ", " << c.flat(2) << "] (expected: [5, 7, 9])"
+              << std::endl;
 
     nn::Tensor d = a * b;
-    std::cout << "a * b = [" << d.flat(0) << ", " << d.flat(1) << ", " << d.flat(2)
-              << "] (expected: [4, 10, 18])" << std::endl;
+    std::cout << "a * b = [" << d.flat(0) << ", " << d.flat(1) << ", " << d.flat(2) << "] (expected: [4, 10, 18])"
+              << std::endl;
     if (c.flat(0) != 5.0f || d.flat(2) != 18.0f) allPassed = false;
     std::cout << std::endl;
 
@@ -151,8 +147,8 @@ static bool runSmokeTests() {
     nn::Tensor A({1.0f, 2.0f, 3.0f, 4.0f}, {2, 2});
     nn::Tensor B({5.0f, 6.0f, 7.0f, 8.0f}, {2, 2});
     nn::Tensor C = nn::matmul(A, B);
-    std::cout << "A * B = [[" << C({0, 0}) << ", " << C({0, 1}) << "], ["
-              << C({1, 0}) << ", " << C({1, 1}) << "]]" << std::endl;
+    std::cout << "A * B = [[" << C({0, 0}) << ", " << C({0, 1}) << "], [" << C({1, 0}) << ", " << C({1, 1}) << "]]"
+              << std::endl;
     std::cout << "(expected: [[19, 22], [43, 50]])" << std::endl;
     if (C({0, 0}) != 19.0f || C({1, 1}) != 50.0f) allPassed = false;
     std::cout << std::endl;
@@ -160,8 +156,12 @@ static bool runSmokeTests() {
     // ── Test 4: Matrix transpose (zero-copy) ──
     std::cout << "--- Test 4: Matrix Transpose (Zero-Copy) ---" << std::endl;
     nn::Matrix M(2, 3);
-    M({0, 0}) = 1; M({0, 1}) = 2; M({0, 2}) = 3;
-    M({1, 0}) = 4; M({1, 1}) = 5; M({1, 2}) = 6;
+    M({0, 0}) = 1;
+    M({0, 1}) = 2;
+    M({0, 2}) = 3;
+    M({1, 0}) = 4;
+    M({1, 1}) = 5;
+    M({1, 2}) = 6;
     nn::Matrix Mt = M.transpose();
     std::cout << "M^T shape: [" << Mt.rows() << " x " << Mt.cols() << "]" << std::endl;
     std::cout << "M^T(0,1) = " << Mt({0, 1}) << " (expected: 4)" << std::endl;
@@ -185,7 +185,7 @@ static bool runSmokeTests() {
     testModel.add(nn::Activation::ReLU());
     testModel.add(std::make_unique<nn::Linear>(4, 1));
 
-    nn::Tensor input({1.0f, 0.5f,  -1.0f, 2.0f,  0.3f, -0.7f}, {3, 2});
+    nn::Tensor input({1.0f, 0.5f, -1.0f, 2.0f, 0.3f, -0.7f}, {3, 2});
     nn::Tensor output = testModel.forward(input);
     std::cout << "Input shape:  [" << input.shape()[0] << " x " << input.shape()[1] << "]" << std::endl;
     std::cout << "Output shape: [" << output.shape()[0] << " x " << output.shape()[1] << "]" << std::endl;
@@ -196,36 +196,34 @@ static bool runSmokeTests() {
     std::cout << "--- Test 7: Backward Pass ---" << std::endl;
     nn::Tensor fakeGrad({1.0f, 1.0f, 1.0f}, {3, 1});
     nn::Tensor gradInput = testModel.backward(fakeGrad);
-    std::cout << "Grad input shape: [" << gradInput.shape()[0] << " x "
-              << gradInput.shape()[1] << "]" << std::endl;
+    std::cout << "Grad input shape: [" << gradInput.shape()[0] << " x " << gradInput.shape()[1] << "]" << std::endl;
     std::cout << "(Expected: [3 x 2] — same as input)" << std::endl;
     if (gradInput.shape()[0] != 3 || gradInput.shape()[1] != 2) allPassed = false;
-    std::cout << std::endl;
-
-    // ── Test 8: Parameters count ──
-    std::cout << "--- Test 8: Model Parameters ---" << std::endl;
+     std::cout << "--- Test 8: Model Parameters ---" << std::endl;
     auto params = testModel.parameters();
     std::cout << "Number of parameter tensors: " << params.size() << std::endl;
     int totalParams = 0;
-    for (auto& [param, grad] : params) {
+    for (nn::Tensor* param : params) {
         totalParams += param->size();
     }
     std::cout << "Total trainable parameters: " << totalParams << std::endl;
     std::cout << "(Expected: 2*4 + 4 + 4*1 + 1 = 17)" << std::endl;
     if (totalParams != 17) allPassed = false;
     std::cout << std::endl;
-
+ 
     // ── Test 9: SGD optimizer step ──
     std::cout << "--- Test 9: SGD Optimizer Step ---" << std::endl;
     nn::Tensor w({1.0f, 2.0f, 3.0f, 4.0f}, {2, 2});
     nn::Tensor g({0.1f, 0.2f, 0.3f, 0.4f}, {2, 2});
+    w.setRequiresGrad(true);
+    w.setGrad(std::make_shared<nn::Tensor>(g));
     nn::SGD sgdTest(0.01f);  // lr = 0.01
-    std::vector<std::pair<nn::Tensor*, nn::Tensor*>> testParams = {{&w, &g}};
+    std::vector<nn::Tensor*> testParams = {&w};
     sgdTest.step(testParams);
     // Expected: w = [1 - 0.01*0.1, 2 - 0.01*0.2, 3 - 0.01*0.3, 4 - 0.01*0.4]
     //         = [0.999, 1.998, 2.997, 3.996]
-    std::cout << "w after step: [" << w.flat(0) << ", " << w.flat(1) << ", "
-              << w.flat(2) << ", " << w.flat(3) << "]" << std::endl;
+    std::cout << "w after step: [" << w.flat(0) << ", " << w.flat(1) << ", " << w.flat(2) << ", " << w.flat(3) << "]"
+              << std::endl;
     std::cout << "(Expected: [0.999, 1.998, 2.997, 3.996])" << std::endl;
     if (std::abs(w.flat(0) - 0.999f) > 1e-5f) allPassed = false;
     std::cout << std::endl;
@@ -270,21 +268,22 @@ static bool runSmokeTests() {
 
 static void runTrainingDemo() {
     std::cout << "\n=== Part 2: y = x·sin(0.1x²) Chirp Regression Training Demo ===" << std::endl;
-    std::cout << "(Porting C# Perceptron Program.cs to C++ and expanding to highly oscillatory chirp wave in [-10, 10])" << std::endl;
+    std::cout << "(Porting C# Perceptron Program.cs to C++ and expanding to highly oscillatory chirp wave in [-10, 10])"
+              << std::endl;
     std::cout << std::endl;
 
     // ── Step 1: Generate dataset ──
     const int numSamples = 5000;
     std::mt19937 gen(42);  // Fixed seed for reproducibility
     std::uniform_real_distribution<float> xDist(-10.0f, 10.0f);
-    std::uniform_real_distribution<float> noiseDist(-0.1f, 0.1f); // Low noise to highlight functional fit
+    std::uniform_real_distribution<float> noiseDist(-0.1f, 0.1f);  // Low noise to highlight functional fit
 
     std::vector<nn::DataSample> samples;
     samples.reserve(numSamples);
     for (int i = 0; i < numSamples; ++i) {
         float x = xDist(gen);
         float y = x * std::sin(0.1f * x * x) + noiseDist(gen);
-        
+
         // Features [1 x 1], Label [1 x 1] — 2D for matmul compatibility
         samples.emplace_back(nn::Tensor({x}, {1, 1}), nn::Tensor({y}, {1, 1}));
     }
@@ -302,12 +301,15 @@ static void runTrainingDemo() {
     nn::DataLoader trainLoader(trainSamples, 32);  // Mini-batch size = 32
     nn::DataLoader valLoader(valSamples, 32);
 
-    std::cout << "Training set:   " << trainSamples.size() << " samples (" << trainLoader.numBatches() << " batches)" << std::endl;
-    std::cout << "Validation set: " << valSamples.size() << " samples (" << valLoader.numBatches() << " batches)" << std::endl;
+    std::cout << "Training set:   " << trainSamples.size() << " samples (" << trainLoader.numBatches() << " batches)"
+              << std::endl;
+    std::cout << "Validation set: " << valSamples.size() << " samples (" << valLoader.numBatches() << " batches)"
+              << std::endl;
     std::cout << std::endl;
 
     // ── Step 2: Build model ──
-    // Linear(1, 32) -> Tanh -> Linear(32, 32) -> Tanh -> Linear(32, 32) -> Tanh -> Linear(32, 32) -> Tanh -> Linear(32, 1)
+    // Linear(1, 32) -> Tanh -> Linear(32, 32) -> Tanh -> Linear(32, 32) -> Tanh -> Linear(32, 32) -> Tanh -> Linear(32,
+    // 1)
     nn::Sequential model;
     model.add(std::make_unique<nn::Linear>(1, 32));
     model.add(nn::Activation::Tanh());
@@ -321,8 +323,10 @@ static void runTrainingDemo() {
 
     auto params = model.parameters();
     int totalParams = 0;
-    for (auto& [p, g] : params) totalParams += p->size();
-    std::cout << "Model: Linear(1,32) -> Tanh -> Linear(32,32) -> Tanh -> Linear(32,32) -> Tanh -> Linear(32,32) -> Tanh -> Linear(32,1)" << std::endl;
+    for (nn::Tensor* p : params) totalParams += p->size();
+    std::cout << "Model: Linear(1,32) -> Tanh -> Linear(32,32) -> Tanh -> Linear(32,32) -> Tanh -> Linear(32,32) -> "
+                 "Tanh -> Linear(32,1)"
+              << std::endl;
     std::cout << "Total trainable parameters: " << totalParams << std::endl;
     std::cout << std::endl;
 
@@ -448,8 +452,7 @@ static void runTrainingDemo() {
 
         // Print every 50 epochs + first + last
         if (epoch <= 5 || epoch % 50 == 0 || epoch == maxEpochs) {
-            std::cout << "  Epoch " << std::setw(3) << epoch
-                      << " | Train MSE: " << std::setw(10) << epochLoss
+            std::cout << "  Epoch " << std::setw(3) << epoch << " | Train MSE: " << std::setw(10) << epochLoss
                       << " | Val MSE: " << std::setw(10) << valLoss << std::endl;
         }
 
@@ -469,27 +472,23 @@ static void runTrainingDemo() {
     // ── Step 4: Test predictions ──
     std::cout << "=== Prediction Test ===" << std::endl;
     std::cout << std::setprecision(2);
-    std::cout << std::setw(8) << "x"
-              << std::setw(12) << "True y"
-              << std::setw(12) << "Predicted"
-              << std::setw(10) << "Error" << std::endl;
+    std::cout << std::setw(8) << "x" << std::setw(12) << "True y" << std::setw(12) << "Predicted" << std::setw(10)
+              << "Error" << std::endl;
     std::cout << std::string(42, '-') << std::endl;
 
     float testMSE = 0.0f;
     float testValues[] = {-9.0f, -6.0f, -3.0f, -1.0f, 0.0f, 1.0f, 3.0f, 6.0f, 9.0f};
     for (float x : testValues) {
         float trueY = x * std::sin(0.1f * x * x);
-        
+
         nn::Tensor xTensor({x}, {1, 1});
         nn::Tensor pred = model.forward(xTensor);
         float predY = pred.flat(0);
         float error = predY - trueY;
         testMSE += error * error;
 
-        std::cout << std::setw(8) << x
-                  << std::setw(12) << trueY
-                  << std::setw(12) << predY
-                  << std::setw(10) << error << std::endl;
+        std::cout << std::setw(8) << x << std::setw(12) << trueY << std::setw(12) << predY << std::setw(10) << error
+                  << std::endl;
     }
     testMSE /= 9.0f;
     std::cout << std::string(42, '-') << std::endl;
@@ -507,20 +506,20 @@ static void runTrainingDemo() {
         std::vector<float> gridXs;
         std::vector<float> trueYs;
         std::vector<float> predYs;
-        
+
         // Generate 100 points between -10.0 and 10.0
         for (int i = 0; i <= 100; ++i) {
             float x = -10.0f + 20.0f * static_cast<float>(i) / 100.0f;
             float trueY = x * std::sin(0.1f * x * x);
-            
+
             nn::Tensor xTensor({x}, {1, 1});
             nn::Tensor pred = model.forward(xTensor);
             float predY = pred.flat(0);
-            
+
             gridXs.push_back(x);
             trueYs.push_back(trueY);
             predYs.push_back(predY);
-            
+
             predFile << x << "," << trueY << "," << predY << "\n";
         }
         predFile.close();
@@ -534,7 +533,9 @@ static void runComplexRegressionDemo() {
     // nn::Device::setActive(nn::Device::metal());
     nn::Device::setActive(nn::Device::cpu());
     std::cout << "\n=== Part 3: Complex 10-Variable Regression Demo ===" << std::endl;
-    std::cout << "(Function: y = sin(x0) + cos(x1) + sqrt(|x2|) + (x3*x4)/100 + log(1+|x5|) + tanh(x6) + 0.1*x7 - 0.2*x8 + 0.01*x9^2)" << std::endl;
+    std::cout << "(Function: y = sin(x0) + cos(x1) + sqrt(|x2|) + (x3*x4)/100 + log(1+|x5|) + tanh(x6) + 0.1*x7 - "
+                 "0.2*x8 + 0.01*x9^2)"
+              << std::endl;
     std::cout << std::endl;
 
     // ── Step 1: Generate dataset ──
@@ -549,16 +550,9 @@ static void runComplexRegressionDemo() {
         std::vector<float> x(10);
         for (int j = 0; j < 10; ++j) x[j] = xDist(gen);
 
-        float y = std::sin(x[0]) 
-                + std::cos(x[1]) 
-                + std::sqrt(std::abs(x[2])) 
-                + (x[3] * x[4]) / 100.0f 
-                + std::log(1.0f + std::abs(x[5])) 
-                + std::tanh(x[6]) 
-                + 0.1f * x[7] 
-                - 0.2f * x[8] 
-                + 0.01f * x[9] * x[9] 
-                + noiseDist(gen);
+        float y = std::sin(x[0]) + std::cos(x[1]) + std::sqrt(std::abs(x[2])) + (x[3] * x[4]) / 100.0f +
+                  std::log(1.0f + std::abs(x[5])) + std::tanh(x[6]) + 0.1f * x[7] - 0.2f * x[8] + 0.01f * x[9] * x[9] +
+                  noiseDist(gen);
 
         samples.emplace_back(nn::Tensor(x, {1, 10}), nn::Tensor({y}, {1, 1}));
     }
@@ -580,8 +574,10 @@ static void runComplexRegressionDemo() {
 
     auto params = model.parameters();
     int totalParams = 0;
-    for (auto& [p, g] : params) totalParams += p->size();
-    std::cout << "Model Architecture: Linear(10,128) -> ReLU -> Linear(128,256) -> Tanh -> Linear(256,128) -> ReLU -> Linear(128,1)" << std::endl;
+    for (nn::Tensor* p : params) totalParams += p->size();
+    std::cout << "Model Architecture: Linear(10,128) -> ReLU -> Linear(128,256) -> Tanh -> Linear(256,128) -> ReLU -> "
+                 "Linear(128,1)"
+              << std::endl;
     std::cout << "Total trainable parameters: " << totalParams << std::endl;
     std::cout << std::endl;
 
@@ -654,8 +650,7 @@ static void runComplexRegressionDemo() {
         }
 
         // Print every epoch to diagnose training behavior
-        std::cout << "  Epoch " << std::setw(3) << epoch
-                  << " | MSE Loss: " << std::setw(10) << epochLoss << std::endl;
+        std::cout << "  Epoch " << std::setw(3) << epoch << " | MSE Loss: " << std::setw(10) << epochLoss << std::endl;
 
         if (epoch > 5 && std::abs(prevLoss - epochLoss) < 0.0001f) {
             std::cout << "  (Early stopping — loss plateau at epoch " << epoch << ")" << std::endl;
@@ -669,9 +664,7 @@ static void runComplexRegressionDemo() {
     // ── Step 4: Test predictions ──
     std::cout << "=== Prediction Test ===" << std::endl;
     std::cout << std::setprecision(2);
-    std::cout << std::setw(15) << "True y"
-              << std::setw(15) << "Predicted"
-              << std::setw(12) << "Error" << std::endl;
+    std::cout << std::setw(15) << "True y" << std::setw(15) << "Predicted" << std::setw(12) << "Error" << std::endl;
     std::cout << std::string(45, '-') << std::endl;
 
     float testMSE = 0.0f;
@@ -680,29 +673,20 @@ static void runComplexRegressionDemo() {
         {10.0f, -10.0f, 50.0f, 20.0f, -30.0f, 5.0f, -2.0f, 15.0f, -15.0f, 10.0f},
         {-50.0f, 80.0f, 90.0f, -40.0f, 60.0f, 75.0f, 0.5f, -80.0f, 20.0f, -45.0f},
         {90.0f, -85.0f, 10.0f, 95.0f, 90.0f, -100.0f, -0.9f, 40.0f, -30.0f, 90.0f},
-        {-99.0f, 99.0f, -99.0f, 99.0f, -99.0f, 99.0f, 1.0f, 99.0f, -99.0f, 99.0f}
-    };
+        {-99.0f, 99.0f, -99.0f, 99.0f, -99.0f, 99.0f, 1.0f, 99.0f, -99.0f, 99.0f}};
 
     for (const auto& x : testValues) {
-        float trueY = std::sin(x[0]) 
-                    + std::cos(x[1]) 
-                    + std::sqrt(std::abs(x[2])) 
-                    + (x[3] * x[4]) / 100.0f 
-                    + std::log(1.0f + std::abs(x[5])) 
-                    + std::tanh(x[6]) 
-                    + 0.1f * x[7] 
-                    - 0.2f * x[8] 
-                    + 0.01f * x[9] * x[9];
-        
+        float trueY = std::sin(x[0]) + std::cos(x[1]) + std::sqrt(std::abs(x[2])) + (x[3] * x[4]) / 100.0f +
+                      std::log(1.0f + std::abs(x[5])) + std::tanh(x[6]) + 0.1f * x[7] - 0.2f * x[8] +
+                      0.01f * x[9] * x[9];
+
         nn::Tensor xTensor(x, {1, 10});
         nn::Tensor pred = model.forward(xTensor);
         float predY = pred.flat(0);
         float error = predY - trueY;
         testMSE += error * error;
 
-        std::cout << std::setw(15) << trueY
-                  << std::setw(15) << predY
-                  << std::setw(12) << error << std::endl;
+        std::cout << std::setw(15) << trueY << std::setw(15) << predY << std::setw(12) << error << std::endl;
     }
     testMSE /= static_cast<float>(testValues.size());
     std::cout << std::string(45, '-') << std::endl;
@@ -715,7 +699,7 @@ static void runBenchmark() {
     std::cout << "\n=== Part 4: CPU Benchmark (Expression Templates & ThreadPool) ===" << std::endl;
     int size = 10000000;
     std::cout << "Vector size: " << size << std::endl;
-    
+
     nn::Tensor A({size});
     nn::Tensor B({size});
     nn::Tensor C({size});
@@ -725,7 +709,7 @@ static void runBenchmark() {
 
     // Expression Templates Benchmark
     auto start = std::chrono::high_resolution_clock::now();
-    nn::Tensor D = A + B + C; // Evaluated lazily in parallel!
+    nn::Tensor D = A + B + C;  // Evaluated lazily in parallel!
     auto end = std::chrono::high_resolution_clock::now();
     std::chrono::duration<double, std::milli> exprTime = end - start;
     std::cout << "Expression Templates Time (A + B + C): " << exprTime.count() << " ms" << std::endl;
@@ -747,9 +731,7 @@ static void runBenchmark() {
 }
 
 static uint32_t swapEndian(uint32_t val) {
-    return ((val << 24) & 0xff000000) |
-           ((val <<  8) & 0x00ff0000) |
-           ((val >>  8) & 0x0000ff00) |
+    return ((val << 24) & 0xff000000) | ((val << 8) & 0x00ff0000) | ((val >> 8) & 0x0000ff00) |
            ((val >> 24) & 0x000000ff);
 }
 
@@ -830,15 +812,15 @@ static void runMnistDemo() {
     model.add(nn::Activation::Softmax());
 
     auto params = model.parameters();
-    nn::SGD optimizer(0.05f); // lr=0.05
-    
+    nn::SGD optimizer(0.05f);  // lr=0.05
+
     int maxEpochs = 100;
     g_stopTraining = false;
     std::signal(SIGINT, handleSigInt);
 
     for (int epoch = 1; epoch <= maxEpochs; ++epoch) {
         if (g_stopTraining) break;
-        
+
         trainLoader.shuffle();
         float epochLoss = 0.0f;
         int correct = 0;
@@ -863,21 +845,27 @@ static void runMnistDemo() {
             }
 
             nn::Tensor yHat = model.forward(X);
-            
+
             float batchLoss = 0.0f;
             for (int s = 0; s < batchSize; ++s) {
                 int predClass = 0;
                 int trueClass = 0;
                 float maxProb = -1.0f;
-                
+
                 for (int j = 0; j < 10; ++j) {
                     float y_pred = yHat({s, j});
                     float y_true = Y({s, j});
-                    
-                    if (y_pred > maxProb) { maxProb = y_pred; predClass = j; }
-                    if (y_true > 0.5f) { trueClass = j; batchLoss -= std::log(y_pred + 1e-7f); }
+
+                    if (y_pred > maxProb) {
+                        maxProb = y_pred;
+                        predClass = j;
+                    }
+                    if (y_true > 0.5f) {
+                        trueClass = j;
+                        batchLoss -= std::log(y_pred + 1e-7f);
+                    }
                 }
-                
+
                 if (predClass == trueClass) correct++;
                 total++;
             }
@@ -897,11 +885,11 @@ static void runMnistDemo() {
         if (total > 0) {
             epochLoss /= trainLoader.numBatches();
             float accuracy = 100.0f * correct / total;
-            std::cout << "  Epoch " << epoch << " | Time: " << epochTime.count() << "s | Train Loss: " << epochLoss 
+            std::cout << "  Epoch " << epoch << " | Time: " << epochTime.count() << "s | Train Loss: " << epochLoss
                       << " | Train Acc: " << accuracy << "%" << std::endl;
         }
     }
-    
+
     // Evaluate on test set
     int correct = 0;
     int total = 0;
@@ -911,8 +899,12 @@ static void runMnistDemo() {
         nn::Tensor X({batchSize, 784});
         nn::Tensor Y({batchSize, 10});
         for (int s = 0; s < batchSize; ++s) {
-            for (int j = 0; j < 784; ++j) { X({s, j}) = batchSamples[s].features.flat(j); }
-            for (int j = 0; j < 10; ++j) { Y({s, j}) = batchSamples[s].label.flat(j); }
+            for (int j = 0; j < 784; ++j) {
+                X({s, j}) = batchSamples[s].features.flat(j);
+            }
+            for (int j = 0; j < 10; ++j) {
+                Y({s, j}) = batchSamples[s].label.flat(j);
+            }
         }
         nn::Tensor yHat = model.forward(X);
         for (int s = 0; s < batchSize; ++s) {
@@ -920,8 +912,13 @@ static void runMnistDemo() {
             int trueClass = 0;
             float maxProb = -1.0f;
             for (int j = 0; j < 10; ++j) {
-                if (yHat({s, j}) > maxProb) { maxProb = yHat({s, j}); predClass = j; }
-                if (Y({s, j}) > 0.5f) { trueClass = j; }
+                if (yHat({s, j}) > maxProb) {
+                    maxProb = yHat({s, j});
+                    predClass = j;
+                }
+                if (Y({s, j}) > 0.5f) {
+                    trueClass = j;
+                }
             }
             if (predClass == trueClass) correct++;
             total++;
@@ -941,15 +938,19 @@ static void runMnistDemo() {
 
         int idx = dist(rng);
         const auto& sample = testSamples[idx];
-        
+
         std::cout << "\nImage " << idx << ":" << std::endl;
         for (int r = 0; r < 28; ++r) {
             for (int c = 0; c < 28; ++c) {
                 float val = sample.features.flat(r * 28 + c);
-                if (val > 0.7f) std::cout << "@@";
-                else if (val > 0.4f) std::cout << "##";
-                else if (val > 0.1f) std::cout << "..";
-                else std::cout << "  ";
+                if (val > 0.7f)
+                    std::cout << "@@";
+                else if (val > 0.4f)
+                    std::cout << "##";
+                else if (val > 0.1f)
+                    std::cout << "..";
+                else
+                    std::cout << "  ";
             }
             std::cout << std::endl;
         }
@@ -958,14 +959,14 @@ static void runMnistDemo() {
         for (int j = 0; j < 784; ++j) {
             X({0, j}) = sample.features.flat(j);
         }
-        
+
         nn::Tensor yHat = model.forward(X);
-        
+
         int trueClass = 0;
         for (int j = 0; j < 10; ++j) {
             if (sample.label.flat(j) > 0.5f) trueClass = j;
         }
-        
+
         int predClass = 0;
         float maxProb = -1.0f;
         std::cout << "\nClass Probabilities:" << std::endl;
@@ -977,13 +978,15 @@ static void runMnistDemo() {
                 predClass = j;
             }
         }
-        
+
         std::cout << "---------------------------------" << std::endl;
         std::cout << "True Label: " << trueClass << std::endl;
         if (predClass == trueClass) {
-            std::cout << "Prediction: " << predClass << " (CORRECT \u2714) - Confidence: " << (maxProb * 100.0f) << "%" << std::endl;
+            std::cout << "Prediction: " << predClass << " (CORRECT \u2714) - Confidence: " << (maxProb * 100.0f) << "%"
+                      << std::endl;
         } else {
-            std::cout << "Prediction: " << predClass << " (WRONG \u2718) - Confidence: " << (maxProb * 100.0f) << "%" << std::endl;
+            std::cout << "Prediction: " << predClass << " (WRONG \u2718) - Confidence: " << (maxProb * 100.0f) << "%"
+                      << std::endl;
         }
         std::cout << "---------------------------------" << std::endl;
         std::cout << "\nPress Enter for next, 'q' to quit...";
@@ -1004,12 +1007,12 @@ int main() {
     std::cout << std::endl;
 
     // runTrainingDemo();
-    
+
     runBenchmark();
-    
+
     // runComplexRegressionDemo();
 
-    // runMnistDemo();
+    runMnistDemo();
 
     std::cout << "================================================================" << std::endl;
     std::cout << "   Phase 1 Complete — All systems operational" << std::endl;

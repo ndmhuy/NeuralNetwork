@@ -1,6 +1,6 @@
 #pragma once
 
-#include "nn/Layers/Layer.hpp"
+#include "nn/Module/Layer.hpp"
 #include "nn/Tensor/Tensor.hpp"
 
 namespace nn {
@@ -17,15 +17,12 @@ public:
     // Backward: computes dL/dW, dL/db, returns dL/dX
     Tensor backward(const Tensor& gradOutput) override;
 
-    // Returns (parameter, gradient) pairs for optimizer
-    std::vector<std::pair<Tensor*, Tensor*>> parameters() override;
+    // Returns parameters for optimizer
+    std::vector<Tensor*> parameters() override;
 
 private:
     Tensor weights_;       // [inputSize x outputSize]
     Tensor bias_;          // [1 x outputSize]
-
-    Tensor weightGrad_;    // [inputSize x outputSize]
-    Tensor biasGrad_;      // [1 x outputSize]
 
     Tensor lastInput_;     // saved for backward pass
 };
