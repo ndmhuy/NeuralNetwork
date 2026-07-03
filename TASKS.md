@@ -78,6 +78,34 @@
 
 ---
 
+## Phase 3.5: Hybrid Module-Autograd Integration
+> **Goal**: Unify manual backward (inside Modules) with tensor autograd (between Modules).
+> Entire Sequential containers act as single "big nodes" in the autograd graph, keeping
+> hand-optimized backward math internally. Autograd handles gradient routing between modules
+> for non-sequential architectures (ResNet, Transformer, GAN, etc.).
+
+- [ ] **3.5.1** Enable `requiresGrad(true)` on `Linear` weights and bias tensors at construction
+- [ ] **3.5.2** Refactor `Layer::parameters()` to return `std::vector<Tensor*>` (drop the separate grad pointer)
+- [ ] **3.5.3** Implement `ModuleBackward` GradFn: wraps a Module's manual `backward()` chain as one autograd node
+  - Stores saved input + references to all parameter tensors
+  - `backward(gradOutput)` calls the module's existing backward chain internally
+  - Accumulates parameter gradients into `AutogradMeta::grad` (not layer-private fields)
+- [ ] **3.5.4** Modify `Sequential::forward()` to attach `ModuleBackward` to its output tensor
+  - From autograd's perspective, a 5-layer Sequential is **1 node**, not 5
+  - Inside that node, the existing reverse-layer-chain runs unchanged
+- [ ] **3.5.5** Refactor `Optimizer` to read gradients from `param->grad()` (AutogradMeta) instead of separate grad tensor
+  - Update `SGD::step()` and `zeroGrad()` to use unified gradient storage
+- [ ] **3.5.6** Implement `MSELoss` as autograd-aware: returns scalar tensor with `MSEBackward` GradFn attached
+- [ ] **3.5.7** Implement `CrossEntropyLoss` as autograd-aware GradFn node
+- [ ] **3.5.8** Update training loop in `main.cpp` to use `loss.backward()` instead of manual `model.backward(grad)`
+- [ ] **3.5.9** Remove layer-private `weightGrad_`, `biasGrad_`, `lastInput_` from `Linear` (cleanup)
+  - `ModuleBackward` handles activation saving; grads live in `AutogradMeta`
+- [ ] **3.5.10** Verify hybrid system: numerical gradient check confirms identical results to old manual system (ε=1e-4)
+- [ ] **3.5.11** Demo: ResNet-style skip connection — `output = block(x) + x` — verify autograd routes gradients through both paths
+- [ ] **3.5.12** Git commit: `feat: Phase 3.5 complete — hybrid module-autograd integration`
+
+---
+
 ## Phase 4: Metal GPU Acceleration
 > **Goal**: GPU-accelerated matrix multiplication on Apple M1. CPU vs GPU benchmark.
 
@@ -92,3 +120,61 @@
 - [x] **4.9** Update CMakeLists.txt — compile `.mm` files, link Metal.framework
 - [x] **4.10** Add CPU vs GPU benchmark in `main.cpp` (sweep matrix sizes 64–2048)
 - [x] **4.11** Git commit: `feat: Phase 4 complete — Metal GPU acceleration`
+
+---
+
+## Phase 5: Convolutional Neural Networks (CNN)
+> **Goal**: 2D Spatial convolutions, pooling, and image processing.
+> Implements manual optimized backward passes inside leaf Conv modules, keeping
+> the autograd graph sparse.
+
+- [ ] **5.1** Implement `Conv2d` layer (leaf module, parameters: weights, bias, strides, padding, dilation)
+- [ ] **5.2** Implement optimized 2D convolution forward pass (using im2col + gemm / CPUBackend::matmul)
+- [ ] **5.3** Implement Conv2d backward pass (manual backward w.r.t input, weights, bias)
+- [ ] **5.4** Implement `MaxPool2d` and `AvgPool2d` layers (forward and manual backward)
+- [ ] **5.5** Implement `Flatten` layer (reshapes multi-dimensional tensors to 2D for linear layers)
+- [ ] **5.6** Build a simple image classification model (Conv2d -> MaxPool -> Flatten -> Linear -> Softmax)
+- [ ] **5.7** Verify convergence on MNIST dataset with hybrid autograd
+- [ ] **5.8** Git commit: `feat: Phase 5 complete — CNN support`
+
+---
+
+## Phase 6: Recurrent Neural Networks (RNN & LSTM)
+> **Goal**: Sequence modeling with hidden states.
+> Leverages autograd to route gradients across temporal steps (Backpropagation Through Time)
+> while cell updates are computed via manual backward nodes.
+
+- [ ] **6.1** Implement `RNNCell` layer (leaf module: `h_t = tanh(x_t * W_ih + h_{t-1} * W_hh + b)`)
+- [ ] **6.2** Implement `LSTMCell` layer (leaf module: gates f, i, g, o, cell state c_t, hidden state h_t)
+- [ ] **6.3** Implement sequential unrolling helper / loop in custom composite module `RNN` / `LSTM`
+- [ ] **6.4** Verify that autograd correctly unrolls the computational graph for Backpropagation Through Time (BPTT)
+- [ ] **6.5** Implement a character-level sequence prediction demo in `main.cpp`
+- [ ] **6.6** Git commit: `feat: Phase 6 complete — RNN & LSTM sequence modeling`
+
+---
+
+## Phase 7: Transformers & Attention Mechanics
+> **Goal**: Scaled dot-product attention, multi-head projections, and normalization.
+> Combines manual leaf projection backwords with dynamic autograd attention routing.
+
+- [ ] **7.1** Implement `Embedding` layer (leaf module, maps token indices to dense vectors)
+- [ ] **7.2** Implement `MultiHeadAttention` composite module (Linear projections, scaled dot-product attention, transpose, softmax, matmul)
+- [ ] **7.3** Implement causal attention masking for decoder self-attention
+- [ ] **7.4** Implement `LayerNorm` (Layer Normalization) layer with manual forward and backward
+- [ ] **7.5** Assemble `TransformerEncoderLayer` and `TransformerDecoderLayer` (residual connections + feedforward networks)
+- [ ] **7.6** Implement positional encoding (sinusoidal or learned embeddings)
+- [ ] **7.7** Git commit: `feat: Phase 7 complete — Multi-head Attention & Transformers`
+
+---
+
+## Phase 8: Large Language Models (LLM) & Inference Optimizations
+> **Goal**: Generative autoregressive transformer modeling.
+> Uses KV-caches and NoGrad scopes to run fast interactive inference.
+
+- [ ] **8.1** Implement key-value (KV) caching inside `MultiHeadAttention` for fast autoregressive decoding
+- [ ] **8.2** Implement `NoGrad` scope-guarded inference loop for generating text token-by-token
+- [ ] **8.3** Support loading pre-trained weights from external formats (e.g. converting a tiny PyTorch GPT model to binary checkpoint)
+- [ ] **8.4** Implement top-k and top-p (nucleus) sampling strategies for generation diversity
+- [ ] **8.5** Run a tiny language generation demo (GPT-2 style architecture)
+- [ ] **8.6** Git commit: `feat: Phase 8 complete — LLM inference & KV-caching`
+

@@ -104,3 +104,10 @@
 **Keywords**: benchmark, eager, lazy, execution time, standard math, transcendental, speedup, thread pool
 **Summary**: Created a CPU benchmark tool (`src/benchmark.cpp`) to compare the forward and backward execution times of eager vs lazy evaluation. Evaluated three mathematical functions of varying complexities across 100k, 1M, and 10M sizes. Results showed that lazy evaluation provides a massive speedup on transcendental functions (up to 1.84×) due to L1/L2 cache locality, while eager evaluation can sometimes be faster on arithmetic expressions at medium sizes due to avoiding redundant sub-expression evaluations in lazy backpropagation.
 
+## Session 5 — Hybrid Module-Autograd Architecture & Future Roadmap (2026-07-03)
+
+### Prompt 1: Designing Hybrid Module-Autograd and Roadmapping Future Phases
+**Keywords**: Sequential big node, Module, Layer, autograd, ResNet, Transformer, BPTT, KV-cache, Phase 5-8
+**Summary**: Designed the Hybrid Module-Autograd architecture where Sequential containers act as a single "big node" in the autograd graph, running their manual reverse-layer chains internally to avoid shared_ptr allocations. Discussed composition for non-sequential models like ResNet and Transformers (branches are autograd nodes, blocks are big nodes). Updated TASKS.md with Phase 3.5 (Module-Autograd integration) and future Phases 5, 6, 7, 8 (CNN, RNN/LSTM, Transformers, LLMs).
+
+
