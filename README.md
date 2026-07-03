@@ -2,29 +2,35 @@
 
 A high-performance, from-scratch C++20 Deep Learning library imitating PyTorch, ported and expanded from a prior [C# NeuralNetwork project](https://github.com/huynguyen/Perceptron).
 
-## Current Status: Phase 1 Complete ✅
+## Current Status: Phase 3.5 & 4 Complete ✅
 
-The library compiles and successfully trains a neural network to learn **y = x²** — matching the original C# demo. Training converges from MSE ~983 to ~2.1 in 90 epochs with predictions like x=5 → 24.52 (true: 25.00).
+The library compiles and fully supports:
+- **Phase 1**: Core C++ MLP training.
+- **Phase 2**: ARM NEON SIMD optimizations, tiled cache-aligned matrix multiplication, custom thread pool, and fused expression templates (.lazy() math templates).
+- **Phase 3 & 3.5**: Autograd engine with dynamic computational graph, custom leaf module backprop routing (Pytorch-style pure module architecture), Loss layers, and SGD with momentum.
+- **Phase 4**: Apple Metal GPU acceleration for zero-copy unified memory matrix math.
+- **ResNet Support**: Dynamic branch addition, autograd skip connection routing, and Residual Blocks.
 
 ## Features (Implemented)
 
-- **Tensor System**: N-dimensional tensors with shared storage (Flyweight), zero-copy views, reshape/view (PyTorch semantics), contiguous(), clone()
-- **Compute Backend**: Abstract Backend → CPUBackend (scalar loops; Phase 2 adds NEON SIMD)
-- **Neural Network Layers**: Linear (Xavier init), Activation (ReLU, Sigmoid, Tanh via Factory Method)
-- **Model**: Sequential (Chain of Responsibility with unique_ptr<Layer>)
+- **Tensor System**: N-dimensional tensors with shared storage (Flyweight), zero-copy views, reshape/view (PyTorch semantics), contiguous(), clone(), lazy expression templates
+- **Compute Backend**: Abstract Backend → CPUBackend (NEON SIMD, ThreadPool parallelFor) & MetalBackend (GPU matrix math)
+- **Neural Network Layers**: Linear (Xavier init), Activation (ReLU, Sigmoid, Tanh, LeakyReLU, Softmax), ResidualBlock (Skip connection)
+- **Model**: Sequential (Chain of Responsibility with unique_ptr<Module>)
 - **Optimizer**: SGD with optional momentum, zeroGrad
-- **Data**: DataSample, DataLoader (shuffle, batching)
+- **Loss Functions**: Loss (abstract) → MSELoss, CrossEntropyLoss
+- **Autograd Engine**: Computational graph with reverse topological sort and ExprBackward fused SIMD gradients
 - **Memory**: 128-byte cache-line aligned allocator for M1
+- **Device Support**: Device selector abstraction (CPU vs GPU Metal selector)
 
 ## Features (Planned)
 
-- **Autograd Engine**: Dynamic computational graph with automatic differentiation
 - **More Layers**: Dropout, BatchNorm
 - **More Optimizers**: Adam
-- **Loss Functions**: MSE, CrossEntropy
-- **Performance**: ARM NEON SIMD, tiled matmul, thread pool parallelism
-- **GPU Acceleration**: Optional Apple Metal backend for M1
-- **Design Patterns**: 13 total (7 implemented, 6 planned for Phase 3)
+- **Convolutional Neural Networks (CNN)**: Spatial convs and pooling
+- **Recurrent Neural Networks (RNN & LSTM)**: Sequence modeling and BPTT
+- **Transformers**: Multi-head attention and LayerNorm
+- **LLM Inference**: generative unrolling with KV-caching
 
 ## Build
 
@@ -78,18 +84,18 @@ Training for up to 200 epochs...
 
 | # | Pattern | Implementation | Status |
 |---|---------|---------------|--------|
-| 1 | **Strategy** | `Backend` → `CPUBackend` | ✅ Phase 1 |
-| 2 | **Abstract Factory** | `Device::createBackend()` | 🔲 Phase 3 |
-| 3 | **Template Method** | `Layer::forward()`/`backward()` | ✅ Phase 1 |
+| 1 | **Strategy** | `Backend` → `CPUBackend`, `MetalBackend` | ✅ Phase 1 & 4 |
+| 2 | **Abstract Factory** | `Device::createBackend()` | ✅ Phase 3 |
+| 3 | **Template Method** | `Module::forward()`/`backward()` | ✅ Phase 1 & 3.5 |
 | 4 | **Factory Method** | `Activation::ReLU()`, `::Sigmoid()`, `::Tanh()` | ✅ Phase 1 |
 | 5 | **Chain of Responsibility** | `Sequential::forward()` | ✅ Phase 1 |
 | 6 | **Observer** | `TrainingCallback` | 🔲 Phase 3 |
-| 7 | **Singleton** | `CPUBackend::instance()` | ✅ Phase 1 |
+| 7 | **Singleton** | `ThreadPool::instance()` | ✅ Phase 2 |
 | 8 | **Builder** | `SequentialBuilder` | 🔲 Phase 3 |
 | 9 | **Flyweight** | `Storage` shared via `shared_ptr` | ✅ Phase 1 |
 | 10 | **Memento** | `Checkpoint::save()`/`load()` | 🔲 Phase 3 |
-| 11 | **CRTP** | `TensorBase<Derived>` | 🔲 Phase 2 |
-| 12 | **Proxy** | Expression templates | 🔲 Phase 2 |
+| 11 | **CRTP** | `TensorBase<Derived>` | ✅ Phase 2 |
+| 12 | **Proxy** | Expression templates | ✅ Phase 2 |
 | 13 | **Iterator** | `DataLoader::begin()`/`end()` | 🔲 Phase 3 |
 
 ## AI Usage Declaration
