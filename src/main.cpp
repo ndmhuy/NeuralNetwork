@@ -865,7 +865,6 @@ static void runMnistDemo() {
             nn::Tensor yHat = model.forward(X);
             
             float batchLoss = 0.0f;
-            nn::Tensor grad({batchSize, 10});
             for (int s = 0; s < batchSize; ++s) {
                 int predClass = 0;
                 int trueClass = 0;
@@ -877,14 +876,15 @@ static void runMnistDemo() {
                     
                     if (y_pred > maxProb) { maxProb = y_pred; predClass = j; }
                     if (y_true > 0.5f) { trueClass = j; batchLoss -= std::log(y_pred + 1e-7f); }
-                    
-                    grad({s, j}) = -y_true / (y_pred + 1e-7f) / static_cast<float>(batchSize);
                 }
                 
                 if (predClass == trueClass) correct++;
                 total++;
             }
             epochLoss += batchLoss / static_cast<float>(batchSize);
+
+            // Compute Cross-Entropy gradient using lazy expressions!
+            nn::Tensor grad = -1.0f * Y.lazy() / (yHat.lazy() + 1e-7f) * (1.0f / static_cast<float>(batchSize));
 
             model.backward(grad);
             optimizer.step(params);
