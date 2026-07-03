@@ -298,3 +298,16 @@ Summary of Changes:
   - Backward propagation done via Tensor::backward() traversing autograd graph
   - All 8 unit tests pass, all smoke tests pass
 ---
+
+[2026-07-04 00:59:02] Task: 3.5.11 ResNet Skip Connection Demo
+Prompt: try a ResNet for super complex many var regression (deep model), make it only a temporary
+Files Modified: src/main.cpp
+Summary of Changes:
+- Implemented a temporary `ResidualBlock` class directly in `src/main.cpp` inheriting from `nn::Module`.
+- Configured dynamic projection in the residual block's skip path to handle dimension changes.
+- Added finite-difference numerical gradient checking (`checkResidualBlockGradients()`) to verify ResNet autograd correctness.
+- Added `runResNetRegressionDemo()` containing a 10-layer ResNet model trained on 20,000 samples of a complex 10-variable target function.
+- Verified that the ResNet autograd check passes (relative errors < 5% due to float32 finite difference and ReLU limits).
+- Compared MLP vs ResNet training progress and final accuracy: ResNet converged significantly faster and achieved a 5x improvement in prediction accuracy (Test MSE 204.74 vs MLP's 1005.30).
+- Registered the ResNet demo and MLP baseline in `main()` to run side-by-side.
+---

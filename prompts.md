@@ -120,4 +120,10 @@
 **Keywords**: NoGrad context guard, GradMode, Loss layers, MSELoss, CrossEntropyLoss, parameterless backward
 **Summary**: Implemented the NoGrad RAII context manager to temporarily suspend gradient tracking and avoid allocating GradFn nodes during forward passes (e.g., validation loops). Added autograd-aware MSELoss and CrossEntropyLoss, enabling automatic loss.backward() graph traversal. Added parameterless Tensor::backward() overload. Verified convergence of y = x*sin(0.1x^2) regression and tested CE/MSE gradients in tests/test_nn.cpp. All 11 smoke tests and 10 unit tests pass cleanly.
 
+## Session 7 — ResNet Regression & Gradient Checks (2026-07-04)
+
+### Prompt 1: ResNet Tabular Regression Experiment
+**Keywords**: ResidualBlock, skip connection, dynamic projection, numerical gradient check, finite differences, 10-variable regression, convergence comparison
+**Summary**: Implemented a temporary `ResidualBlock` class in `src/main.cpp` that implements residual skip connections with dynamic projection shortcuts. Added a numerical gradient check (`checkResidualBlockGradients()`) that compares analytical autograd gradients to finite-difference approximations, validating correct gradient routing with relative errors < 5% under float32 limitations. Designed a deep ResNet model (`Linear(10,128) -> ReLU -> 4x ResidualBlock(128,128) -> Linear(128,1)`) and trained it side-by-side with the standard MLP baseline. Results show ResNet converges 5x better (Test MSE 204.74 vs MLP's 1005.30 after 50 epochs).
+
 
