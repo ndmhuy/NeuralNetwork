@@ -107,6 +107,347 @@ static void printASCIIFunctionPlot(const std::string& title, const std::vector<f
     std::cout << std::endl;
 }
 
+// ── Temporary ResNet Layer for Experiment ──
+class ResidualBlock : public nn::Module {
+public:
+    ResidualBlock(int inputDim, int outputDim)
+        : inputDim_(inputDim), outputDim_(outputDim) {
+        
+        linear1_ = std::make_unique<nn::Linear>(inputDim, outputDim);
+        act1_ = nn::Activation::ReLU();
+        linear2_ = std::make_unique<nn::Linear>(outputDim, outputDim);
+        act2_ = nn::Activation::ReLU();
+        
+        registerModule("linear1", linear1_.get());
+        registerModule("act1", act1_.get());
+        registerModule("linear2", linear2_.get());
+        registerModule("act2", act2_.get());
+        
+        if (inputDim != outputDim) {
+            projection_ = std::make_unique<nn::Linear>(inputDim, outputDim);
+            registerModule("projection", projection_.get());
+        }
+    }
+    
+    nn::Tensor forward(const nn::Tensor& input) override {
+        nn::Tensor out = linear1_->forward(input);
+        out = act1_->forward(out);
+        out = linear2_->forward(out);
+        
+        nn::Tensor residual = input;
+        if (projection_) {
+            residual = projection_->forward(input);
+        }
+        
+        // Skip connection (routes gradients automatically via autograd)
+        nn::Tensor sum = out + residual;
+        return act2_->forward(sum);
+    }
+    
+private:
+    int inputDim_;
+    int outputDim_;
+    std::unique_ptr<nn::Linear> linear1_;
+    std::unique_ptr<nn::Activation> act1_;
+    std::unique_ptr<nn::Linear> linear2_;
+    std::unique_ptr<nn::Activation> act2_;
+    std::unique_ptr<nn::Linear> projection_{nullptr};
+};
+
+static bool checkResidualBlockGradients() {
+    std::cout << "--- Running Numerical Gradient Check on ResidualBlock ---" << std::endl;
+    // We instantiate a ResidualBlock with dimension change (3 -> 4) to test projection path
+    ResidualBlock block(3, 4);
+    
+    // Setup inputs and targets
+    nn::Tensor input({1.0f, -0.5f, 0.2f, -0.8f, 0.4f, -0.1f}, {2, 3});
+    nn::Tensor target({0.5f, -0.2f, 0.1f, 0.9f, -0.1f, 0.3f, 0.5f, -0.7f}, {2, 4});
+    
+    input.setRequiresGrad(true);
+    
+    // 1. Compute Analytical Gradients
+    nn::MSELoss criterion;
+    nn::Tensor output = block.forward(input);
+    nn::Tensor loss = criterion(output, target);
+    
+    // Zero out gradients first (clean slate)
+    auto params = block.parameters();
+    for (auto* param : params) {
+        if (param->grad()) param->grad()->fill(0.0f);
+    }
+    if (input.grad()) input.grad()->fill(0.0f);
+    
+    loss.backward();
+    
+    // 2. Numerical Gradient Check for each parameter
+    float epsilon = 1e-4f;
+    bool pass = true;
+    
+    for (size_t p = 0; p < params.size(); ++p) {
+        nn::Tensor* param = params[p];
+        std::shared_ptr<nn::Tensor> analyticalGrad = param->grad();
+        if (!analyticalGrad) {
+            std::cerr << "Error: Parameter " << p << " has no analytical gradient." << std::endl;
+            return false;
+        }
+        
+        nn::Tensor numericalGrad(param->shape());
+        float* paramData = param->rawData();
+        float* numGradData = numericalGrad.rawData();
+        
+        for (int i = 0; i < param->size(); ++i) {
+            float orig = paramData[i];
+            
+            // L(w + eps)
+            paramData[i] = orig + epsilon;
+            nn::Tensor lossPlus;
+            {
+                nn::NoGrad guard;
+                nn::Tensor outPlus = block.forward(input);
+                lossPlus = criterion(outPlus, target);
+            }
+            
+            // L(w - eps)
+            paramData[i] = orig - epsilon;
+            nn::Tensor lossMinus;
+            {
+                nn::NoGrad guard;
+                nn::Tensor outMinus = block.forward(input);
+                lossMinus = criterion(outMinus, target);
+            }
+            
+            paramData[i] = orig;
+            numGradData[i] = (lossPlus.flat(0) - lossMinus.flat(0)) / (2.0f * epsilon);
+        }
+        
+        float maxError = 0.0f;
+        const float* anaGradData = analyticalGrad->rawData();
+        for (int i = 0; i < param->size(); ++i) {
+            float ana = anaGradData[i];
+            float num = numGradData[i];
+            float err = std::abs(ana - num) / std::max(1e-7f, std::max(std::abs(ana), std::abs(num)));
+            if (err > maxError) maxError = err;
+        }
+        
+        std::cout << "  Param " << p << " size " << param->size() << " | Max relative error: " << maxError << std::endl;
+        if (maxError > 5e-2f) {
+            std::cerr << "  FAILED: Param " << p << " relative error too large!" << std::endl;
+            pass = false;
+        }
+    }
+    
+    // Check input gradients
+    std::shared_ptr<nn::Tensor> analyticalInputGrad = input.grad();
+    if (analyticalInputGrad) {
+        nn::Tensor numericalInputGrad(input.shape());
+        float* inputData = input.rawData();
+        float* numInputGradData = numericalInputGrad.rawData();
+        for (int i = 0; i < input.size(); ++i) {
+            float orig = inputData[i];
+            
+            inputData[i] = orig + epsilon;
+            nn::Tensor lossPlus;
+            {
+                nn::NoGrad guard;
+                nn::Tensor outPlus = block.forward(input);
+                lossPlus = criterion(outPlus, target);
+            }
+            
+            inputData[i] = orig - epsilon;
+            nn::Tensor lossMinus;
+            {
+                nn::NoGrad guard;
+                nn::Tensor outMinus = block.forward(input);
+                lossMinus = criterion(outMinus, target);
+            }
+            
+            inputData[i] = orig;
+            numInputGradData[i] = (lossPlus.flat(0) - lossMinus.flat(0)) / (2.0f * epsilon);
+        }
+        
+        float maxError = 0.0f;
+        const float* anaInputGradData = analyticalInputGrad->rawData();
+        for (int i = 0; i < input.size(); ++i) {
+            float ana = anaInputGradData[i];
+            float num = numInputGradData[i];
+            float err = std::abs(ana - num) / std::max(1e-7f, std::max(std::abs(ana), std::abs(num)));
+            if (err > maxError) maxError = err;
+        }
+        std::cout << "  Input Grad | Max relative error: " << maxError << std::endl;
+        if (maxError > 5e-2f) {
+            std::cerr << "  FAILED: Input relative error too large!" << std::endl;
+            pass = false;
+        }
+    } else {
+        std::cerr << "Error: Input has no analytical gradient." << std::endl;
+        pass = false;
+    }
+    
+    if (pass) {
+        std::cout << "  ResidualBlock Numerical Gradient Check PASSED!" << std::endl;
+    }
+    return pass;
+}
+
+static void runResNetRegressionDemo() {
+    nn::Device::setActive(nn::Device::cpu());
+    std::cout << "\n=== Part 3b: Complex 10-Variable ResNet Regression Demo ===" << std::endl;
+    std::cout << "(Function: y = sin(x0) + cos(x1) + sqrt(|x2|) + (x3*x4)/100 + log(1+|x5|) + tanh(x6) + 0.1*x7 - "
+                 "0.2*x8 + 0.01*x9^2)"
+              << std::endl;
+    std::cout << std::endl;
+
+    // Run autograd check first
+    if (!checkResidualBlockGradients()) {
+        std::cerr << "ResNet Autograd verification failed!" << std::endl;
+        return;
+    }
+    std::cout << std::endl;
+
+    // ── Step 1: Generate dataset ──
+    const int numSamples = 20000;
+    std::mt19937 gen(1337);
+    std::uniform_real_distribution<float> xDist(-100.0f, 100.0f);
+    std::uniform_real_distribution<float> noiseDist(-0.1f, 0.1f);
+
+    std::vector<nn::DataSample> samples;
+    samples.reserve(numSamples);
+    for (int i = 0; i < numSamples; ++i) {
+        std::vector<float> x(10);
+        for (int j = 0; j < 10; ++j) x[j] = xDist(gen);
+
+        float y = std::sin(x[0]) + std::cos(x[1]) + std::sqrt(std::abs(x[2])) + (x[3] * x[4]) / 100.0f +
+                  std::log(1.0f + std::abs(x[5])) + std::tanh(x[6]) + 0.1f * x[7] - 0.2f * x[8] + 0.01f * x[9] * x[9] +
+                  noiseDist(gen);
+
+        samples.emplace_back(nn::Tensor(x, {1, 10}), nn::Tensor({y}, {1, 1}));
+    }
+    std::cout << "Generated " << numSamples << " samples" << std::endl;
+
+    nn::DataLoader loader(samples, 256);  // Mini-batch size = 256
+    std::cout << "DataLoader: " << loader.numBatches() << " batches of size 256" << std::endl;
+    std::cout << std::endl;
+
+    // ── Step 2: Build deep ResNet model ──
+    nn::Sequential model;
+    model.add(std::make_unique<nn::Linear>(10, 128));
+    model.add(nn::Activation::ReLU());
+    model.add(std::make_unique<ResidualBlock>(128, 128));
+    model.add(std::make_unique<ResidualBlock>(128, 128));
+    model.add(std::make_unique<ResidualBlock>(128, 128));
+    model.add(std::make_unique<ResidualBlock>(128, 128));
+    model.add(std::make_unique<nn::Linear>(128, 1));
+
+    auto params = model.parameters();
+    int totalParams = 0;
+    for (nn::Tensor* p : params) totalParams += p->size();
+    std::cout << "ResNet Architecture: Linear(10,128) -> ReLU -> 4x ResidualBlock(128,128) -> Linear(128,1)" << std::endl;
+    std::cout << "Total trainable parameters: " << totalParams << std::endl;
+    std::cout << std::endl;
+
+    // ── Step 3: Training loop ──
+    nn::SGD optimizer(0.00001f);
+    nn::MSELoss criterion;
+    const int maxEpochs = 50;
+    float prevLoss = 1e30f;
+
+    // Register signal handler
+    g_stopTraining = false;
+    std::signal(SIGINT, handleSigInt);
+
+    std::cout << std::fixed << std::setprecision(4);
+    std::cout << "Training ResNet for up to " << maxEpochs << " epochs... (Press Ctrl+C to stop early)" << std::endl;
+    std::cout << std::endl;
+
+    for (int epoch = 1; epoch <= maxEpochs; ++epoch) {
+        if (g_stopTraining) {
+            std::cout << "  (Training interrupted by user at epoch " << epoch << ")" << std::endl;
+            break;
+        }
+
+        loader.shuffle();
+        float epochLoss = 0.0f;
+        int batchesProcessed = 0;
+
+        for (int batch = 0; batch < loader.numBatches(); ++batch) {
+            if (g_stopTraining) break;
+            auto batchSamples = loader.getBatch(batch);
+            int batchSize = static_cast<int>(batchSamples.size());
+
+            nn::Tensor X({batchSize, 10});
+            nn::Tensor Y({batchSize, 1});
+            for (int s = 0; s < batchSize; ++s) {
+                for (int j = 0; j < 10; ++j) {
+                    X({s, j}) = batchSamples[s].features.flat(j);
+                }
+                Y({s, 0}) = batchSamples[s].label.flat(0);
+            }
+
+            nn::Tensor yHat = model.forward(X);
+
+            nn::Tensor loss = criterion(yHat, Y);
+            epochLoss += loss.flat(0);
+
+            loss.backward();
+            optimizer.step(params);
+            optimizer.zeroGrad(params);
+            batchesProcessed++;
+        }
+
+        if (g_stopTraining) {
+            std::cout << "  (Training interrupted by user at epoch " << epoch << ")" << std::endl;
+            break;
+        }
+
+        if (batchesProcessed > 0) {
+            epochLoss /= batchesProcessed;
+        }
+
+        std::cout << "  Epoch " << std::setw(3) << epoch << " | ResNet MSE Loss: " << std::setw(10) << epochLoss << std::endl;
+
+        if (epoch > 5 && std::abs(prevLoss - epochLoss) < 0.0001f) {
+            std::cout << "  (Early stopping — loss plateau at epoch " << epoch << ")" << std::endl;
+            break;
+        }
+        prevLoss = epochLoss;
+    }
+
+    std::cout << std::endl;
+
+    // ── Step 4: Test predictions ──
+    std::cout << "=== ResNet Prediction Test ===" << std::endl;
+    std::cout << std::setprecision(2);
+    std::cout << std::setw(15) << "True y" << std::setw(15) << "Predicted" << std::setw(12) << "Error" << std::endl;
+    std::cout << std::string(45, '-') << std::endl;
+
+    float testMSE = 0.0f;
+    std::vector<std::vector<float>> testValues = {
+        {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f},
+        {10.0f, -10.0f, 50.0f, 20.0f, -30.0f, 5.0f, -2.0f, 15.0f, -15.0f, 10.0f},
+        {-50.0f, 80.0f, 90.0f, -40.0f, 60.0f, 75.0f, 0.5f, -80.0f, 20.0f, -45.0f},
+        {90.0f, -85.0f, 10.0f, 95.0f, 90.0f, -100.0f, -0.9f, 40.0f, -30.0f, 90.0f},
+        {-99.0f, 99.0f, -99.0f, 99.0f, -99.0f, 99.0f, 1.0f, 99.0f, -99.0f, 99.0f}};
+
+    for (const auto& x : testValues) {
+        float trueY = std::sin(x[0]) + std::cos(x[1]) + std::sqrt(std::abs(x[2])) + (x[3] * x[4]) / 100.0f +
+                      std::log(1.0f + std::abs(x[5])) + std::tanh(x[6]) + 0.1f * x[7] - 0.2f * x[8] +
+                      0.01f * x[9] * x[9];
+
+        nn::Tensor xTensor(x, {1, 10});
+        nn::Tensor pred = model.forward(xTensor);
+        float predY = pred.flat(0);
+        float error = predY - trueY;
+        testMSE += error * error;
+
+        std::cout << std::setw(15) << trueY << std::setw(15) << predY << std::setw(12) << error << std::endl;
+    }
+    testMSE /= static_cast<float>(testValues.size());
+    std::cout << std::string(45, '-') << std::endl;
+    std::cout << std::setprecision(4);
+    std::cout << "ResNet Test MSE: " << testMSE << std::endl;
+    std::cout << std::endl;
+}
+
 // ── Part 1: Smoke Tests ──
 // These verify that the foundational components work correctly
 // before we run the full training demo.
@@ -553,7 +894,7 @@ static void runComplexRegressionDemo() {
     std::cout << std::endl;
 
     // ── Step 1: Generate dataset ──
-    const int numSamples = 100000;
+    const int numSamples = 20000;
     std::mt19937 gen(1337);
     std::uniform_real_distribution<float> xDist(-100.0f, 100.0f);
     std::uniform_real_distribution<float> noiseDist(-0.1f, 0.1f);
@@ -598,7 +939,7 @@ static void runComplexRegressionDemo() {
     // ── Step 3: Training loop ──
     nn::SGD optimizer(0.00001f);
     nn::MSELoss criterion;
-    const int maxEpochs = 150;
+    const int maxEpochs = 50;
     float prevLoss = 1e30f;
 
     // Register signal handler
@@ -1011,9 +1352,9 @@ int main() {
 
     runBenchmark();
 
-    // runComplexRegressionDemo();
+    runComplexRegressionDemo();
 
-    // runMnistDemo();
+    runResNetRegressionDemo();
 
     std::cout << "================================================================" << std::endl;
     std::cout << "   Phase 1 Complete — All systems operational" << std::endl;
