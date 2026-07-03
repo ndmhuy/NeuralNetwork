@@ -1,4 +1,4 @@
-#include "nn/Layers/Activation.hpp"
+#include "nn/Module/Activation.hpp"
 #include <cmath>
 
 #include "nn/Core/Device.hpp"

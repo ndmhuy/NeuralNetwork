@@ -1,4 +1,4 @@
-#include "nn/Layers/Linear.hpp"
+#include "nn/Module/Linear.hpp"
 #include "nn/Tensor/Matrix.hpp"
 #include "nn/Core/Device.hpp"
 #include <cmath>
