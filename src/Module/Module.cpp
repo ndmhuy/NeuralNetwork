@@ -14,6 +14,13 @@ std::vector<Tensor*> Module::parameters() {
 }
 
 void Module::registerModule(const std::string& name, Module* module) { submodules_.push_back({name, module}); }
+ 
+void Module::train(bool mode) {
+    training_ = mode;
+    for (auto& [name, submodule] : submodules_) {
+        submodule->train(mode);
+    }
+}
 
 std::map<std::string, Tensor*> Module::namedParameters() {
     std::map<std::string, Tensor*> params;
