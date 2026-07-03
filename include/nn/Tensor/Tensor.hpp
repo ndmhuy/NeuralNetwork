@@ -3,6 +3,7 @@
 #include "nn/Tensor/Storage.hpp"
 #include "nn/Tensor/Expression.hpp"
 #include "nn/Autograd/AutogradMeta.hpp"
+#include "nn/Autograd/NoGrad.hpp"
 #include <functional>
 #include <initializer_list>
 #include <memory>
@@ -107,6 +108,7 @@ class Tensor : public TensorBase<Tensor> {
     AutogradMeta* meta() const { return meta_.get(); }
 
     // Computes gradients traversing the computational graph backwards
+    void backward();
     void backward(const Tensor& gradient);
 
     // Propagate gradients to leaf nodes (for Fused Autograd)
@@ -237,7 +239,7 @@ Tensor& Tensor::operator=(const Expr& expr) {
         }
     }
 
-    if (anyRequiresGrad) {
+    if (anyRequiresGrad && GradMode::is_enabled()) {
         setRequiresGrad(true);
         setGradFn(std::make_shared<ExprBackward<Expr>>(expr));
     } else {

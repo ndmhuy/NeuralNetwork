@@ -1,5 +1,6 @@
 #include "nn/Module/Activation.hpp"
 #include "nn/Autograd/ModuleBackward.hpp"
+#include "nn/Autograd/NoGrad.hpp"
 #include <cmath>
 
 #include "nn/Core/Device.hpp"
@@ -33,7 +34,9 @@ std::unique_ptr<Activation> Activation::Softmax() {
 // to the output tensor for autograd graph construction.
 
 Tensor Activation::forward(const Tensor& input) {
-    lastInput_ = input.clone();
+    if (GradMode::is_enabled()) {
+        lastInput_ = input.clone();
+    }
     Tensor output(input.shape());
     
     std::span<const float> in_span(input.rawData(), input.size());
@@ -51,16 +54,20 @@ Tensor Activation::forward(const Tensor& input) {
             break;
         case ActivationType::Softmax:
             Device::activeBackend()->softmax(in_span, out_span, input.shape().back());
-            lastOutput_ = output.clone();
+            if (GradMode::is_enabled()) {
+                lastOutput_ = output.clone();
+            }
             break;
     }
 
     // Attach autograd node: capture this->backward() into the graph
-    output.setRequiresGrad(true);
-    output.setGradFn(std::make_shared<ModuleBackward>(
-        [this](const Tensor& g) { return this->backward(g); },
-        input
-    ));
+    if (GradMode::is_enabled()) {
+        output.setRequiresGrad(true);
+        output.setGradFn(std::make_shared<ModuleBackward>(
+            [this](const Tensor& g) { return this->backward(g); },
+            input
+        ));
+    }
 
     return output;
 }

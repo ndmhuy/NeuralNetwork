@@ -11,6 +11,9 @@
 #include "nn/Module/Activation.hpp"
 #include "nn/Module/Sequential.hpp"
 #include "nn/Optim/SGD.hpp"
+#include "nn/Autograd/NoGrad.hpp"
+#include "nn/Loss/MSELoss.hpp"
+#include "nn/Loss/CrossEntropyLoss.hpp"
 
 // ── Custom Assertion Harness ──
 #define ASSERT_TRUE(cond) \
@@ -356,6 +359,73 @@ bool test_transcendental_autograd() {
     return true;
 }
 
+// ── Test 9: NoGrad RAII Guard ──
+bool test_nograd() {
+    nn::Tensor A({2.0f}, {1});
+    nn::Tensor B({3.0f}, {1});
+    A.setRequiresGrad(true);
+    B.setRequiresGrad(true);
+
+    nn::Tensor C({1});
+    {
+        nn::NoGrad guard;
+        C = A.lazy() * B.lazy();
+    }
+    ASSERT_FLOAT_EQ(C.flat(0), 6.0f, 1e-5f);
+    ASSERT_FALSE(C.requiresGrad());
+    ASSERT_TRUE(C.gradFn() == nullptr);
+
+    // After exiting NoGrad, gradient tracking should be restored
+    nn::Tensor D = A.lazy() * B.lazy();
+    ASSERT_TRUE(D.requiresGrad());
+    ASSERT_TRUE(D.gradFn() != nullptr);
+
+    return true;
+}
+
+// ── Test 10: Autograd-Aware Loss Functions ──
+bool test_losses() {
+    // 1. MSELoss test
+    nn::Tensor yPred({1.0f, 2.0f, 3.0f}, {3, 1});
+    nn::Tensor yTrue({1.5f, 2.5f, 2.0f}, {3, 1});
+    yPred.setRequiresGrad(true);
+
+    nn::MSELoss mse;
+    nn::Tensor loss = mse(yPred, yTrue);
+    // Loss calculation: ((1.0-1.5)^2 + (2.0-2.5)^2 + (3.0-2.0)^2) / (2 * 3)
+    //                 = (0.25 + 0.25 + 1.0) / 6 = 1.5 / 6 = 0.25
+    ASSERT_FLOAT_EQ(loss.flat(0), 0.25f, 1e-5f);
+
+    loss.backward();
+    ASSERT_TRUE(yPred.grad() != nullptr);
+    // Gradient: dL/dyPred = (yPred - yTrue) / 3
+    // [0.5 / 3, 0.5 / 3, -1.0 / 3] = [-0.16666, -0.16666, 0.33333]
+    ASSERT_FLOAT_EQ(yPred.grad()->flat(0), -0.5f / 3.0f, 1e-5f);
+    ASSERT_FLOAT_EQ(yPred.grad()->flat(1), -0.5f / 3.0f, 1e-5f);
+    ASSERT_FLOAT_EQ(yPred.grad()->flat(2), 1.0f / 3.0f, 1e-5f);
+
+    // 2. CrossEntropyLoss test
+    nn::Tensor yPredCE({0.1f, 0.8f, 0.1f, 0.2f, 0.2f, 0.6f}, {2, 3}); // batchSize=2, classes=3 (Softmax output)
+    nn::Tensor yTrueCE({0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f}, {2, 3}); // one-hot labels
+    yPredCE.setRequiresGrad(true);
+
+    nn::CrossEntropyLoss ce;
+    nn::Tensor lossCE = ce(yPredCE, yTrueCE);
+    // CE loss calculation: - (log(0.8) + log(0.6)) / 2
+    //                    = - (-0.22314 + -0.51082) / 2 = 0.73396 / 2 = 0.36698
+    ASSERT_FLOAT_EQ(lossCE.flat(0), 0.36698f, 1e-4f);
+
+    lossCE.backward();
+    ASSERT_TRUE(yPredCE.grad() != nullptr);
+    // Gradient: dL/dInput = - target / (input * batchSize)
+    // For batch 0 (target index 1): [0, -1.0 / (0.8 * 2), 0] = [0, -0.625, 0]
+    // For batch 1 (target index 2): [0, 0, -1.0 / (0.6 * 2)] = [0, 0, -0.83333]
+    ASSERT_FLOAT_EQ((*yPredCE.grad())({0, 1}), -0.625f, 1e-5f);
+    ASSERT_FLOAT_EQ((*yPredCE.grad())({1, 2}), -0.83333f, 1e-5f);
+
+    return true;
+}
+
 int main() {
     std::cout << "========================================================\n";
     std::cout << "                NN LIBRARY UNIT TESTS                   \n";
@@ -369,6 +439,8 @@ int main() {
     RUN_TEST(test_model_regression_quadratic);
     RUN_TEST(test_fused_autograd);
     RUN_TEST(test_transcendental_autograd);
+    RUN_TEST(test_nograd);
+    RUN_TEST(test_losses);
 
     std::cout << "========================================================\n";
     std::cout << "              ALL TESTS PASSED SUCCESSFULLY!            \n";

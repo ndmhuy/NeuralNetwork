@@ -17,6 +17,9 @@
 #include "nn/Optim/SGD.hpp"
 #include "nn/Data/DataSample.hpp"
 #include "nn/Data/DataLoader.hpp"
+#include "nn/Loss/MSELoss.hpp"
+#include "nn/Loss/CrossEntropyLoss.hpp"
+#include "nn/Autograd/NoGrad.hpp"
 
 std::atomic<bool> g_stopTraining{false};
 static void handleSigInt(int) {
@@ -247,6 +250,22 @@ static bool runSmokeTests() {
     auto batch0 = loader.getBatch(0);
     std::cout << "Batch 0 size: " << batch0.size() << " (expected: 3)" << std::endl;
     if (loader.numBatches() != 3 || batch0.size() != 3) allPassed = false;
+    // ── Test 11: NoGrad RAII Guard ──
+    std::cout << "--- Test 11: NoGrad RAII Guard ---" << std::endl;
+    nn::Tensor t1({2.0f}, {1});
+    nn::Tensor t2({3.0f}, {1});
+    t1.setRequiresGrad(true);
+    t2.setRequiresGrad(true);
+    
+    nn::Tensor eagerOut;
+    {
+        nn::NoGrad guard;
+        eagerOut = t1 + t2;
+    }
+    
+    std::cout << "Inside NoGrad, requiresGrad = " << (eagerOut.requiresGrad() ? "TRUE" : "FALSE") << " (expected: FALSE)" << std::endl;
+    std::cout << "Inside NoGrad, gradFn = " << (eagerOut.gradFn() ? "SET" : "NULL") << " (expected: NULL)" << std::endl;
+    if (eagerOut.requiresGrad() || eagerOut.gradFn() != nullptr) allPassed = false;
     std::cout << std::endl;
 
     if (allPassed) {
@@ -348,7 +367,8 @@ static void runTrainingDemo() {
     // ── Step 3: Training loop ──
     // SGD with learning rate 0.003 for rapid convergence
     nn::SGD optimizer(0.003f);
-    const int maxEpochs = 1000;
+    nn::MSELoss criterion;
+    const int maxEpochs = 200;
     float prevLoss = 1e30f;
 
     std::cout << std::fixed << std::setprecision(4);
@@ -381,24 +401,12 @@ static void runTrainingDemo() {
             // Forward pass
             nn::Tensor yHat = model.forward(X);
 
-            // MSE loss: L = (1/2N) * sum((yHat - Y)^2)
-            nn::Tensor diff = yHat - Y;
-            float batchLoss = 0.0f;
-            for (int s = 0; s < batchSize; ++s) {
-                float d = diff.flat(s);
-                batchLoss += d * d;
-            }
-            batchLoss /= (2.0f * batchSize);
-            epochLoss += batchLoss;
+            // MSE loss via autograd criterion
+            nn::Tensor loss = criterion(yHat, Y);
+            epochLoss += loss.flat(0);
 
-            // MSE gradient: dL/dYhat = (yHat - Y) / N
-            nn::Tensor grad({batchSize, 1});
-            for (int s = 0; s < batchSize; ++s) {
-                grad({s, 0}) = diff.flat(s) / static_cast<float>(batchSize);
-            }
-
-            // Backward pass — through autograd graph, not model
-            yHat.backward(grad);
+            // Backward pass through autograd graph
+            loss.backward();
 
             // Optimizer step
             optimizer.step(params);
@@ -430,15 +438,15 @@ static void runTrainingDemo() {
                 Y({s, 0}) = batchSamples[s].label.flat(0);
             }
 
-            nn::Tensor yHat = model.forward(X);
-            nn::Tensor diff = yHat - Y;
-            float batchLoss = 0.0f;
-            for (int s = 0; s < batchSize; ++s) {
-                float d = diff.flat(s);
-                batchLoss += d * d;
+            // Use NoGrad for validation
+            nn::Tensor yHat;
+            nn::Tensor loss;
+            {
+                nn::NoGrad guard;
+                yHat = model.forward(X);
+                loss = criterion(yHat, Y);
             }
-            batchLoss /= (2.0f * batchSize);
-            valLoss += batchLoss;
+            valLoss += loss.flat(0);
             valBatchesProcessed++;
         }
 
@@ -589,6 +597,7 @@ static void runComplexRegressionDemo() {
 
     // ── Step 3: Training loop ──
     nn::SGD optimizer(0.00001f);
+    nn::MSELoss criterion;
     const int maxEpochs = 150;
     float prevLoss = 1e30f;
 
@@ -626,21 +635,10 @@ static void runComplexRegressionDemo() {
 
             nn::Tensor yHat = model.forward(X);
 
-            nn::Tensor diff = yHat - Y;
-            float batchLoss = 0.0f;
-            for (int s = 0; s < batchSize; ++s) {
-                float d = diff.flat(s);
-                batchLoss += d * d;
-            }
-            batchLoss /= (2.0f * batchSize);
-            epochLoss += batchLoss;
+            nn::Tensor loss = criterion(yHat, Y);
+            epochLoss += loss.flat(0);
 
-            nn::Tensor grad({batchSize, 1});
-            for (int s = 0; s < batchSize; ++s) {
-                grad({s, 0}) = diff.flat(s) / static_cast<float>(batchSize);
-            }
-
-            yHat.backward(grad);
+            loss.backward();
             optimizer.step(params);
             optimizer.zeroGrad(params);
             batchesProcessed++;
@@ -807,7 +805,6 @@ static void runMnistDemo() {
 
     nn::DataLoader trainLoader(trainSamples, 64);
     nn::DataLoader testLoader(testSamples, 64);
-
     std::cout << "Train set: " << trainSamples.size() << " samples" << std::endl;
     std::cout << "Test set: " << testSamples.size() << " samples" << std::endl;
 
@@ -819,6 +816,7 @@ static void runMnistDemo() {
 
     auto params = model.parameters();
     nn::SGD optimizer(0.05f);  // lr=0.05
+    nn::CrossEntropyLoss criterion;
 
     int maxEpochs = 100;
     g_stopTraining = false;
@@ -852,7 +850,9 @@ static void runMnistDemo() {
 
             nn::Tensor yHat = model.forward(X);
 
-            float batchLoss = 0.0f;
+            nn::Tensor loss = criterion(yHat, Y);
+            epochLoss += loss.flat(0);
+
             for (int s = 0; s < batchSize; ++s) {
                 int predClass = 0;
                 int trueClass = 0;
@@ -868,19 +868,14 @@ static void runMnistDemo() {
                     }
                     if (y_true > 0.5f) {
                         trueClass = j;
-                        batchLoss -= std::log(y_pred + 1e-7f);
                     }
                 }
 
                 if (predClass == trueClass) correct++;
                 total++;
             }
-            epochLoss += batchLoss / static_cast<float>(batchSize);
 
-            // Compute Cross-Entropy gradient using lazy expressions!
-            nn::Tensor grad = -1.0f * Y.lazy() / (yHat.lazy() + 1e-7f) * (1.0f / static_cast<float>(batchSize));
-
-            yHat.backward(grad);
+            loss.backward();
             optimizer.step(params);
             optimizer.zeroGrad(params);
         }
@@ -1012,13 +1007,13 @@ int main() {
     }
     std::cout << std::endl;
 
-    // runTrainingDemo();
+    runTrainingDemo();
 
     runBenchmark();
 
     // runComplexRegressionDemo();
 
-    runMnistDemo();
+    // runMnistDemo();
 
     std::cout << "================================================================" << std::endl;
     std::cout << "   Phase 1 Complete — All systems operational" << std::endl;

@@ -254,7 +254,7 @@ Tensor matmul(const Tensor& A, const Tensor& B) {
                                     std::span<const float>(B.rawData(), K * N), std::span<float>(C.rawData(), M * N), M,
                                     K, N);
     
-    if (A.requiresGrad() || B.requiresGrad()) {
+    if ((A.requiresGrad() || B.requiresGrad()) && GradMode::is_enabled()) {
         C.setRequiresGrad(true);
         C.setGradFn(std::make_shared<MatMulBackward>(A, B));
     }
@@ -263,6 +263,12 @@ Tensor matmul(const Tensor& A, const Tensor& B) {
 }
 
 // ── Autograd ──
+
+void Tensor::backward() {
+    Tensor grad(shape_);
+    grad.fill(1.0f);
+    backward(grad);
+}
 
 void Tensor::backward(const Tensor& gradient) {
     if (!requiresGrad()) return;
@@ -349,7 +355,7 @@ Tensor operator+(const Tensor& lhs, const Tensor& rhs) {
         std::span<const float>(rhs.rawData(), rhs.size()),
         std::span<float>(out.rawData(), out.size())
     );
-    if (lhs.requiresGrad() || rhs.requiresGrad()) {
+    if ((lhs.requiresGrad() || rhs.requiresGrad()) && GradMode::is_enabled()) {
         out.setRequiresGrad(true);
         out.setGradFn(std::make_shared<AddBackward>(lhs, rhs));
     }
@@ -364,7 +370,7 @@ Tensor operator-(const Tensor& lhs, const Tensor& rhs) {
         std::span<const float>(rhs.rawData(), rhs.size()),
         std::span<float>(out.rawData(), out.size())
     );
-    if (lhs.requiresGrad() || rhs.requiresGrad()) {
+    if ((lhs.requiresGrad() || rhs.requiresGrad()) && GradMode::is_enabled()) {
         out.setRequiresGrad(true);
         out.setGradFn(std::make_shared<SubBackward>(lhs, rhs));
     }
@@ -379,7 +385,7 @@ Tensor operator*(const Tensor& lhs, const Tensor& rhs) {
         std::span<const float>(rhs.rawData(), rhs.size()),
         std::span<float>(out.rawData(), out.size())
     );
-    if (lhs.requiresGrad() || rhs.requiresGrad()) {
+    if ((lhs.requiresGrad() || rhs.requiresGrad()) && GradMode::is_enabled()) {
         out.setRequiresGrad(true);
         out.setGradFn(std::make_shared<MulBackward>(lhs, rhs));
     }
@@ -394,7 +400,7 @@ Tensor operator/(const Tensor& lhs, const Tensor& rhs) {
         std::span<const float>(rhs.rawData(), rhs.size()),
         std::span<float>(out.rawData(), out.size())
     );
-    if (lhs.requiresGrad() || rhs.requiresGrad()) {
+    if ((lhs.requiresGrad() || rhs.requiresGrad()) && GradMode::is_enabled()) {
         out.setRequiresGrad(true);
         out.setGradFn(std::make_shared<DivBackward>(lhs, rhs));
     }

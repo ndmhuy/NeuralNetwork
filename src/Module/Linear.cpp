@@ -2,6 +2,7 @@
 #include "nn/Tensor/Matrix.hpp"
 #include "nn/Core/Device.hpp"
 #include "nn/Autograd/ModuleBackward.hpp"
+#include "nn/Autograd/NoGrad.hpp"
 #include <cmath>
 #include <random>
 #include <span>
@@ -48,8 +49,10 @@ Linear::Linear(int inputSize, int outputSize)
 // traverses the graph, it invokes this callback automatically.
 
 Tensor Linear::forward(const Tensor& input) {
-    // Save input for backward pass
-    lastInput_ = input.clone();
+    if (GradMode::is_enabled()) {
+        // Save input for backward pass
+        lastInput_ = input.clone();
+    }
 
     // Matrix multiply: [batch x in] * [in x out] = [batch x out]
     Tensor output = matmul(input, weights_);
@@ -68,11 +71,13 @@ Tensor Linear::forward(const Tensor& input) {
     }
 
     // Attach autograd node: capture this->backward() into the graph
-    output.setRequiresGrad(true);
-    output.setGradFn(std::make_shared<ModuleBackward>(
-        [this](const Tensor& g) { return this->backward(g); },
-        input
-    ));
+    if (GradMode::is_enabled()) {
+        output.setRequiresGrad(true);
+        output.setGradFn(std::make_shared<ModuleBackward>(
+            [this](const Tensor& g) { return this->backward(g); },
+            input
+        ));
+    }
 
     return output;
 }

@@ -274,3 +274,27 @@ Summary of Changes:
 - Verified eager vs lazy execution times for both the forward pass and the backward pass (calling `.backward()` on both).
 - Modified `CMakeLists.txt` to add `nn_benchmark` as an executable compilation target.
 ---
+
+[2026-07-03 23:13:00] Task: Phase 3.5 — Pure Module Architecture Refactor
+Prompt: "continue, and complete the grad as well (leave empty function def for user manual)"
+Files Modified:
+  - DELETE include/nn/Module/Layer.hpp
+  - include/nn/Autograd/ModuleBackward.hpp (std::function instead of Layer*)
+  - src/Autograd/ModuleBackward.cpp
+  - include/nn/Module/Linear.hpp (inherit Module, not Layer)
+  - src/Module/Linear.cpp (attach ModuleBackward in forward())
+  - include/nn/Module/Activation.hpp (inherit Module, not Layer)
+  - src/Module/Activation.cpp (attach ModuleBackward in forward())
+  - include/nn/Module/Sequential.hpp (inherit Module, no backward())
+  - src/Module/Sequential.cpp (forward-only container)
+  - src/main.cpp (model.backward → yHat.backward)
+  - tests/test_nn.cpp (model.backward → yPred.backward)
+Summary of Changes:
+  - Deleted Layer.hpp — eliminated unnecessary intermediate base class
+  - All modules inherit Module directly (Pure Module architecture)
+  - ModuleBackward decoupled from hierarchy using std::function<Tensor(const Tensor&)>
+  - Each leaf module attaches ModuleBackward GradFn during forward()
+  - Sequential is now a pure forward container (no backward method)
+  - Backward propagation done via Tensor::backward() traversing autograd graph
+  - All 8 unit tests pass, all smoke tests pass
+---
