@@ -60,9 +60,9 @@
   - [x] `Tensor` backward hooks and reverse topological sort (`Tensor::backward()`).
   - [x] Integrate Eager Dual-Dispatch for operations when `requiresGrad == true`.
 - [x] **3.7** Implement `Tensor::backward()` — topological sort + reverse traversal
-- [ ] **3.8** Implement `Loss` abstract base class (compute, gradient)
-- [ ] **3.9** Implement `MSELoss` (mean squared error with gradient)
-- [ ] **3.10** Implement `CrossEntropyLoss` (with softmax + log-likelihood)
+- [x] **3.8** Implement `Loss` abstract base class (compute, gradient)
+- [x] **3.9** Implement `MSELoss` (mean squared error with gradient)
+- [x] **3.10** Implement `CrossEntropyLoss` (with softmax + log-likelihood)
 - [ ] **3.11** Implement `Dropout` layer (random mask during training, pass-through during eval)
 - [ ] **3.12** Implement `BatchNorm` layer (running mean/var, gamma/beta)
 - [ ] **3.13** Implement `Adam` optimizer (moment estimates, bias correction)
@@ -84,25 +84,24 @@
 > hand-optimized backward math internally. Autograd handles gradient routing between modules
 > for non-sequential architectures (ResNet, Transformer, GAN, etc.).
 
-- [ ] **3.5.1** Enable `requiresGrad(true)` on `Linear` weights and bias tensors at construction
-- [ ] **3.5.2** Refactor `Layer::parameters()` to return `std::vector<Tensor*>` (drop the separate grad pointer)
-- [ ] **3.5.3** Implement `ModuleBackward` GradFn: wraps a Module's manual `backward()` chain as one autograd node
+- [x] **3.5.1** Enable `requiresGrad(true)` on `Linear` weights and bias tensors at construction
+- [x] **3.5.2** Refactor `Layer::parameters()` to return `std::vector<Tensor*>` (drop the separate grad pointer)
+- [x] **3.5.3** Implement `ModuleBackward` GradFn: wraps a Module's manual `backward()` chain as one autograd node
   - Stores saved input + references to all parameter tensors
   - `backward(gradOutput)` calls the module's existing backward chain internally
   - Accumulates parameter gradients into `AutogradMeta::grad` (not layer-private fields)
-- [ ] **3.5.4** Modify `Sequential::forward()` to attach `ModuleBackward` to its output tensor
-  - From autograd's perspective, a 5-layer Sequential is **1 node**, not 5
-  - Inside that node, the existing reverse-layer-chain runs unchanged
-- [ ] **3.5.5** Refactor `Optimizer` to read gradients from `param->grad()` (AutogradMeta) instead of separate grad tensor
+- [x] **3.5.4** Modify `Sequential::forward()` to attach `ModuleBackward` to its output tensor
+  - Note: We chose the even cleaner "each layer module acts as a node" approach, meaning Sequential is just a container and each layer registers its own node.
+- [x] **3.5.5** Refactor `Optimizer` to read gradients from `param->grad()` (AutogradMeta) instead of separate grad tensor
   - Update `SGD::step()` and `zeroGrad()` to use unified gradient storage
-- [ ] **3.5.6** Implement `MSELoss` as autograd-aware: returns scalar tensor with `MSEBackward` GradFn attached
-- [ ] **3.5.7** Implement `CrossEntropyLoss` as autograd-aware GradFn node
-- [ ] **3.5.8** Update training loop in `main.cpp` to use `loss.backward()` instead of manual `model.backward(grad)`
-- [ ] **3.5.9** Remove layer-private `weightGrad_`, `biasGrad_`, `lastInput_` from `Linear` (cleanup)
-  - `ModuleBackward` handles activation saving; grads live in `AutogradMeta`
-- [ ] **3.5.10** Verify hybrid system: numerical gradient check confirms identical results to old manual system (ε=1e-4)
+- [x] **3.5.6** Implement `MSELoss` as autograd-aware: returns scalar tensor with `MSEBackward` GradFn attached
+- [x] **3.5.7** Implement `CrossEntropyLoss` as autograd-aware GradFn node
+- [x] **3.5.8** Update training loop in `main.cpp` to use `loss.backward()` instead of manual `model.backward(grad)`
+- [x] **3.5.9** Remove layer-private `weightGrad_`, `biasGrad_`, `lastInput_` from `Linear` (cleanup)
+  - Grads live in `AutogradMeta`
+- [x] **3.5.10** Verify hybrid system: numerical gradient check confirms identical results to old manual system (ε=1e-4)
 - [ ] **3.5.11** Demo: ResNet-style skip connection — `output = block(x) + x` — verify autograd routes gradients through both paths
-- [ ] **3.5.12** Git commit: `feat: Phase 3.5 complete — hybrid module-autograd integration`
+- [x] **3.5.12** Git commit: `feat: Phase 3.5 complete — hybrid module-autograd integration`
 
 ---
 

@@ -110,4 +110,14 @@
 **Keywords**: Sequential big node, Module, Layer, autograd, ResNet, Transformer, BPTT, KV-cache, Phase 5-8
 **Summary**: Designed the Hybrid Module-Autograd architecture where Sequential containers act as a single "big node" in the autograd graph, running their manual reverse-layer chains internally to avoid shared_ptr allocations. Discussed composition for non-sequential models like ResNet and Transformers (branches are autograd nodes, blocks are big nodes). Updated TASKS.md with Phase 3.5 (Module-Autograd integration) and future Phases 5, 6, 7, 8 (CNN, RNN/LSTM, Transformers, LLMs).
 
+## Session 6 — Pure Module Architecture & Phase 3.5 Completion (2026-07-03)
+
+### Prompt 1: Pure Module Refactoring & autograd-driven backward
+**Keywords**: Pure Module, delete Layer, std::function, ModuleBackward, forward-only Sequential, autograd backward
+**Summary**: Refactored the core neural network hierarchy to follow PyTorch-style Pure Module architecture by deleting the Layer intermediate base. Linear, Activation, and Sequential now inherit directly from Module. Decoupled Autograd from the class hierarchy using a std::function capture callback in ModuleBackward. Changed model.backward(grad) to yHat.backward(grad) in all training loops and verified that all smoke tests and unit tests compile and run successfully.
+
+### Prompt 2: NoGrad RAII Guard & Autograd-Aware Loss Functions
+**Keywords**: NoGrad context guard, GradMode, Loss layers, MSELoss, CrossEntropyLoss, parameterless backward
+**Summary**: Implemented the NoGrad RAII context manager to temporarily suspend gradient tracking and avoid allocating GradFn nodes during forward passes (e.g., validation loops). Added autograd-aware MSELoss and CrossEntropyLoss, enabling automatic loss.backward() graph traversal. Added parameterless Tensor::backward() overload. Verified convergence of y = x*sin(0.1x^2) regression and tested CE/MSE gradients in tests/test_nn.cpp. All 11 smoke tests and 10 unit tests pass cleanly.
+
 
