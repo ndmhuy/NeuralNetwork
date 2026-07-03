@@ -1,6 +1,7 @@
 #include "nn/Module/Linear.hpp"
 #include "nn/Tensor/Matrix.hpp"
 #include "nn/Core/Device.hpp"
+#include "nn/Autograd/ModuleBackward.hpp"
 #include <cmath>
 #include <random>
 #include <span>
@@ -41,6 +42,10 @@ Linear::Linear(int inputSize, int outputSize)
 //
 // In the C# project, this was done with the % operator for matmul.
 // Here we use the free function matmul() which delegates to CPUBackend.
+//
+// AUTOGRAD: After computing the output, we attach a ModuleBackward node
+// that captures this->backward() as a lambda. When Tensor::backward()
+// traverses the graph, it invokes this callback automatically.
 
 Tensor Linear::forward(const Tensor& input) {
     // Save input for backward pass
@@ -62,6 +67,13 @@ Tensor Linear::forward(const Tensor& input) {
             std::span<float>(outPtr + i * outSize, outSize));
     }
 
+    // Attach autograd node: capture this->backward() into the graph
+    output.setRequiresGrad(true);
+    output.setGradFn(std::make_shared<ModuleBackward>(
+        [this](const Tensor& g) { return this->backward(g); },
+        input
+    ));
+
     return output;
 }
 
@@ -77,6 +89,16 @@ Tensor Linear::forward(const Tensor& input) {
 // or we can make the input contiguous explicitly before passing to matmul.
 
 Tensor Linear::backward(const Tensor& gradOutput) {
+    // TODO: Implement backward pass manually.
+    // The logic should:
+    //   1. Compute dL/dW = lastInput_^T * gradOutput
+    //   2. Accumulate dL/dW into weights_.grad()
+    //   3. Compute dL/db = sum of gradOutput along batch dim
+    //   4. Accumulate dL/db into bias_.grad()
+    //   5. Compute and return dL/dX = gradOutput * weights_^T
+    //
+    // Reference implementation (uncomment and adapt):
+    //
     int batch = lastInput_.shape()[0];
     int inSize = lastInput_.shape()[1];
     int outSize = gradOutput.shape()[1];
@@ -118,6 +140,11 @@ Tensor Linear::backward(const Tensor& gradOutput) {
  
 std::vector<Tensor*> Linear::parameters() {
     return {&weights_, &bias_};
+}
+
+// ── Named Parameters ──
+std::map<std::string, Tensor*> Linear::namedParameters() {
+    return {{"weight", &weights_}, {"bias", &bias_}};
 }
 
 } // namespace nn

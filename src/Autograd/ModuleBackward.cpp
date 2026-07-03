@@ -1,13 +1,13 @@
 #include "nn/Autograd/ModuleBackward.hpp"
-#include "nn/Module/Layer.hpp"
 #include <vector>
 
 namespace nn {
 
-ModuleBackward::ModuleBackward(Layer* module, Tensor input) : module_(module), input_(input) {}
+ModuleBackward::ModuleBackward(BackwardFn fn, Tensor input)
+    : backwardFn_(std::move(fn)), input_(std::move(input)) {}
 
 std::vector<Tensor> ModuleBackward::backward(const Tensor& gradOutput) {
-    Tensor gradInput = module_->backward(gradOutput);
+    Tensor gradInput = backwardFn_(gradOutput);
     return {gradInput};
 }
 

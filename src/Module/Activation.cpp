@@ -1,4 +1,5 @@
 #include "nn/Module/Activation.hpp"
+#include "nn/Autograd/ModuleBackward.hpp"
 #include <cmath>
 
 #include "nn/Core/Device.hpp"
@@ -28,6 +29,8 @@ std::unique_ptr<Activation> Activation::Softmax() {
 }
 
 // ── Forward pass ──
+// Applies the activation function and attaches a ModuleBackward node
+// to the output tensor for autograd graph construction.
 
 Tensor Activation::forward(const Tensor& input) {
     lastInput_ = input.clone();
@@ -51,12 +54,28 @@ Tensor Activation::forward(const Tensor& input) {
             lastOutput_ = output.clone();
             break;
     }
+
+    // Attach autograd node: capture this->backward() into the graph
+    output.setRequiresGrad(true);
+    output.setGradFn(std::make_shared<ModuleBackward>(
+        [this](const Tensor& g) { return this->backward(g); },
+        input
+    ));
+
     return output;
 }
 
 // ── Backward pass ──
+// Computes gradInput = gradOutput ⊙ activation'(lastInput_)
+// Called by the autograd engine via ModuleBackward, NOT directly.
 
 Tensor Activation::backward(const Tensor& gradOutput) {
+    // TODO: Implement backward pass manually.
+    // The logic should compute the element-wise product of gradOutput
+    // with the derivative of the activation function evaluated at lastInput_.
+    //
+    // Reference implementation (uncomment and adapt):
+    //
     Tensor gradInput(gradOutput.shape());
     
     std::span<const float> in_span(lastInput_.rawData(), lastInput_.size());

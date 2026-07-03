@@ -198,7 +198,7 @@ bool test_model_regression_linear() {
             nn::Tensor grad({diff}, {1, 1});
 
             // Backward
-            model.backward(grad);
+            yPred.backward(grad);
 
             // Step & zero
             optimizer.step(params);
@@ -255,7 +255,7 @@ bool test_model_regression_quadratic() {
             epochLoss += diff * diff;
 
             nn::Tensor grad({diff}, {1, 1});
-            model.backward(grad);
+            yPred.backward(grad);
 
             optimizer.step(params);
             optimizer.zeroGrad(params);

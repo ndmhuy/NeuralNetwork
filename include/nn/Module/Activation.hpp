@@ -1,6 +1,7 @@
 #pragma once
 
-#include "nn/Module/Layer.hpp"
+#include "nn/Module/Module.hpp"
+#include "nn/Tensor/Tensor.hpp"
 #include <memory>
 #include <functional>
 
@@ -13,16 +14,30 @@ enum class ActivationType {
     Softmax
 };
 
-class Activation : public Layer {
+// Activation — non-linear activation function (inherits Module directly).
+//
+// forward() applies the activation and attaches a ModuleBackward node
+// to the output tensor. backward() is public but NOT part of the Module
+// interface — it's captured into a lambda by forward() and called only
+// by the autograd engine via ModuleBackward.
+//
+// Factory Method pattern: use static methods ReLU(), Sigmoid(), Tanh(),
+// Softmax() to create instances.
+
+class Activation : public Module {
 public:
-    // Factory methods
+    // Factory methods (Factory Method pattern)
     static std::unique_ptr<Activation> ReLU();
     static std::unique_ptr<Activation> Sigmoid();
     static std::unique_ptr<Activation> Tanh();
     static std::unique_ptr<Activation> Softmax();
 
+    // Forward: applies activation, attaches ModuleBackward to output
     Tensor forward(const Tensor& input) override;
-    Tensor backward(const Tensor& gradOutput) override;
+
+    // Backward: computes gradInput = gradOutput ⊙ activation'(input)
+    // Called by ModuleBackward via captured lambda — NOT called directly
+    Tensor backward(const Tensor& gradOutput);
 
 private:
     ActivationType type_;

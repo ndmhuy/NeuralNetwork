@@ -192,14 +192,20 @@ static bool runSmokeTests() {
     if (output.shape()[0] != 3 || output.shape()[1] != 1) allPassed = false;
     std::cout << std::endl;
 
-    // ── Test 7: Backward pass ──
-    std::cout << "--- Test 7: Backward Pass ---" << std::endl;
+    // ── Test 7: Autograd backward pass via output tensor ──
+    std::cout << "--- Test 7: Autograd Backward Pass ---" << std::endl;
     nn::Tensor fakeGrad({1.0f, 1.0f, 1.0f}, {3, 1});
-    nn::Tensor gradInput = testModel.backward(fakeGrad);
-    std::cout << "Grad input shape: [" << gradInput.shape()[0] << " x " << gradInput.shape()[1] << "]" << std::endl;
-    std::cout << "(Expected: [3 x 2] — same as input)" << std::endl;
-    if (gradInput.shape()[0] != 3 || gradInput.shape()[1] != 2) allPassed = false;
-     std::cout << "--- Test 8: Model Parameters ---" << std::endl;
+    output.backward(fakeGrad);  // Backward through autograd graph, not model
+    auto testParams2 = testModel.parameters();
+    bool hasGrads = true;
+    for (nn::Tensor* p : testParams2) {
+        if (!p->grad()) { hasGrads = false; break; }
+    }
+    std::cout << "All parameters have gradients: " << (hasGrads ? "YES" : "NO") << std::endl;
+    if (!hasGrads) allPassed = false;
+    std::cout << std::endl;
+
+    std::cout << "--- Test 8: Model Parameters ---" << std::endl;
     auto params = testModel.parameters();
     std::cout << "Number of parameter tensors: " << params.size() << std::endl;
     int totalParams = 0;
@@ -391,8 +397,8 @@ static void runTrainingDemo() {
                 grad({s, 0}) = diff.flat(s) / static_cast<float>(batchSize);
             }
 
-            // Backward pass
-            model.backward(grad);
+            // Backward pass — through autograd graph, not model
+            yHat.backward(grad);
 
             // Optimizer step
             optimizer.step(params);
@@ -634,7 +640,7 @@ static void runComplexRegressionDemo() {
                 grad({s, 0}) = diff.flat(s) / static_cast<float>(batchSize);
             }
 
-            model.backward(grad);
+            yHat.backward(grad);
             optimizer.step(params);
             optimizer.zeroGrad(params);
             batchesProcessed++;
@@ -874,7 +880,7 @@ static void runMnistDemo() {
             // Compute Cross-Entropy gradient using lazy expressions!
             nn::Tensor grad = -1.0f * Y.lazy() / (yHat.lazy() + 1e-7f) * (1.0f / static_cast<float>(batchSize));
 
-            model.backward(grad);
+            yHat.backward(grad);
             optimizer.step(params);
             optimizer.zeroGrad(params);
         }

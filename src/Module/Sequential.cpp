@@ -2,38 +2,30 @@
 
 namespace nn {
 
-// ── Add layer ──
-// Takes ownership of the layer via unique_ptr (no object slicing).
+// ── Add module ──
+// Takes ownership of the module via unique_ptr (no object slicing).
 
-void Sequential::add(std::unique_ptr<Layer> layer) {
-    std::string name = "layer_" + std::to_string(layers_.size());
-    registerModule(name, layer.get());
-    layers_.push_back(std::move(layer));
+void Sequential::add(std::unique_ptr<Module> module) {
+    std::string name = "layer_" + std::to_string(modules_.size());
+    registerModule(name, module.get());
+    modules_.push_back(std::move(module));
 }
 
 // ── Forward pass (Chain of Responsibility) ──
-// Data flows through each layer sequentially: Layer1 → Layer2 → ... → LayerN.
+// Data flows through each module sequentially: Module1 → Module2 → ... → ModuleN.
 // This is identical in concept to C# NeuralNetwork.Predict(),
 // but uses polymorphic dispatch via unique_ptr instead of casting.
+//
+// Each leaf module (Linear, Activation) attaches its own ModuleBackward
+// GradFn node during its forward() call. The autograd graph is built
+// automatically — Sequential does NOT need a backward() method.
 
 Tensor Sequential::forward(const Tensor& input) {
     Tensor current = input;
-    for (auto& layer : layers_) {
-        current = layer->forward(current);
+    for (auto& module : modules_) {
+        current = module->forward(current);
     }
     return current;
-}
-
-// ── Backward pass (Reverse Chain of Responsibility) ──
-// Gradient flows backward: LayerN → ... → Layer2 → Layer1.
-// Each layer computes its own parameter gradients and returns dL/dInput.
-
-Tensor Sequential::backward(const Tensor& gradOutput) {
-    Tensor grad = gradOutput;
-    for (int i = static_cast<int>(layers_.size()) - 1; i >= 0; --i) {
-        grad = layers_[i]->backward(grad);
-    }
-    return grad;
 }
 
 } // namespace nn
