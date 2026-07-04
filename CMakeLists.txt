@@ -16,6 +16,7 @@ file(GLOB_RECURSE METAL_FILES "src/*.metal")
 set(LIB_SRC_FILES ${SRC_FILES})
 list(REMOVE_ITEM LIB_SRC_FILES "${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp")
 list(REMOVE_ITEM LIB_SRC_FILES "${CMAKE_CURRENT_SOURCE_DIR}/src/benchmark.cpp")
+list(REMOVE_ITEM LIB_SRC_FILES "${CMAKE_CURRENT_SOURCE_DIR}/src/quant.cpp")
 
 # Create the main executable
 add_executable(nn_demo ${LIB_SRC_FILES} src/main.cpp)
@@ -55,4 +56,9 @@ endif()
 # Create the benchmark executable
 add_executable(nn_benchmark ${LIB_SRC_FILES} src/benchmark.cpp)
 target_link_libraries(nn_benchmark ${METAL_LIBRARY} ${FOUNDATION_LIBRARY} ${QUARTZCORE_LIBRARY})
+
+# Create the quant demo executable
+add_executable(quant_demo ${LIB_SRC_FILES} src/quant.cpp)
+target_link_libraries(quant_demo ${METAL_LIBRARY} ${FOUNDATION_LIBRARY} ${QUARTZCORE_LIBRARY})
+
 

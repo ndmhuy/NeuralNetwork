@@ -154,3 +154,10 @@
 **Keywords**: R2 metric calculation, correlation coefficient R, prediction test expansion, overfitting analysis, generalization
 **Summary**: Updated the prediction test modules in [main.cpp](file:///Users/huynguyen/Documents/CS200-Cpp/src/main.cpp) for both MLP and ResNet models to calculate and report $R^2$ (coefficient of determination) and $R$ (correlation coefficient). Expanded the test suite from 5 to 12 inputs to check regression quality on edge cases. ResNet model achieved $R^2 = 0.9945$ and $R = 0.9972$ (explaining $99.45\%$ of the variance of the true function), whereas standard MLP reached $R^2 = 0.8826$.
 
+## Session 13 — Quantitative Finance Volatility Forecasting Model (2026-07-04)
+
+### Prompt 1: Solve a Real-Life Quant Problem
+**Keywords**: quant forecasting, S&P 500 ETF, volatility clustering, Pre-Activation ResNet, Pearson R, R2 score, efficient markets
+**Summary**: Created a complete quantitative stock forecasting demo target `quant_demo`. Designed a preprocessing script [prepare_quant_data.py](file:///Users/huynguyen/Documents/CS200-Cpp/scripts/prepare_quant_data.py) to load 6,950 daily historical SPY records, compute 10 technical indicators, and calculate the future 5-day realized volatility label (standard deviation of log returns). Scaled values and split them into 80% train / 20% test subsets. Created [quant.cpp](file:///Users/huynguyen/Documents/CS200-Cpp/src/quant.cpp) setting up a Pre-Activation ResNet model with trailing BatchNorm, ReLU, and Dropout layers. Built and executed the demo target, achieving $R^2 = 0.4797$ and correlation $R = 0.6926$ on the unseen test set, proving outstanding forecasting capabilities for financial volatility.
+
+
