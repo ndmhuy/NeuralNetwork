@@ -63,7 +63,7 @@
 - [x] **3.8** Implement `Loss` abstract base class (compute, gradient)
 - [x] **3.9** Implement `MSELoss` (mean squared error with gradient)
 - [x] **3.10** Implement `CrossEntropyLoss` (with softmax + log-likelihood)
-- [ ] **3.11** Implement `Dropout` layer (random mask during training, pass-through during eval)
+- [x] **3.11** Implement `Dropout` layer (random mask during training, pass-through during eval)
 - [ ] **3.12** Implement `BatchNorm` layer (running mean/var, gamma/beta)
 - [ ] **3.13** Implement `Adam` optimizer (moment estimates, bias correction)
 - [ ] **3.14** Implement `SequentialBuilder` (fluent API: `.add<Linear>(1,32).add(Activation::ReLU()).build()`)

@@ -10,6 +10,7 @@
 #include "nn/Module/Linear.hpp"
 #include "nn/Module/Activation.hpp"
 #include "nn/Module/Sequential.hpp"
+#include "nn/Module/Dropout.hpp"
 #include "nn/Optim/SGD.hpp"
 #include "nn/Autograd/NoGrad.hpp"
 #include "nn/Loss/MSELoss.hpp"
@@ -426,6 +427,59 @@ bool test_losses() {
     return true;
 }
 
+// ── Test 11: Dropout Layer ──
+bool test_dropout() {
+    nn::Tensor input({1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f}, {2, 3});
+    input.setRequiresGrad(true);
+
+    // Test Eval Mode: output should be identical to input
+    nn::Dropout dropout(0.5f);
+    dropout.eval();
+    nn::Tensor outEval = dropout.forward(input);
+    for (int i = 0; i < 6; ++i) {
+        ASSERT_FLOAT_EQ(outEval.flat(i), input.flat(i), 1e-5f);
+    }
+    
+    // Eval backward should just pass through gradient
+    outEval.backward(input); // backprop input as gradient
+    ASSERT_TRUE(input.grad() != nullptr);
+    for (int i = 0; i < 6; ++i) {
+        ASSERT_FLOAT_EQ(input.grad()->flat(i), input.flat(i), 1e-5f);
+    }
+
+    // Reset input grad
+    input.setGrad(nullptr);
+
+    // Test Train Mode: some activations should be dropped, others scaled by 1/(1-p) = 2.0
+    dropout.train();
+    nn::Tensor outTrain = dropout.forward(input);
+
+    // We expect: outTrain[i] is either 0.0f or input[i] * 2.0f
+    for (int i = 0; i < 6; ++i) {
+        float val = outTrain.flat(i);
+        if (val != 0.0f) {
+            ASSERT_FLOAT_EQ(val, input.flat(i) * 2.0f, 1e-5f);
+        }
+    }
+
+    // Train backward: dL/dX = dL/dY * mask
+    nn::Tensor gradOutput({1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f}, {2, 3});
+    outTrain.backward(gradOutput);
+
+    ASSERT_TRUE(input.grad() != nullptr);
+    for (int i = 0; i < 6; ++i) {
+        float val = outTrain.flat(i);
+        float gradVal = input.grad()->flat(i);
+        if (val == 0.0f) {
+            ASSERT_FLOAT_EQ(gradVal, 0.0f, 1e-5f);
+        } else {
+            ASSERT_FLOAT_EQ(gradVal, 2.0f, 1e-5f);
+        }
+    }
+
+    return true;
+}
+
 int main() {
     std::cout << "========================================================\n";
     std::cout << "                NN LIBRARY UNIT TESTS                   \n";
@@ -441,6 +495,7 @@ int main() {
     RUN_TEST(test_transcendental_autograd);
     RUN_TEST(test_nograd);
     RUN_TEST(test_losses);
+    RUN_TEST(test_dropout);
 
     std::cout << "========================================================\n";
     std::cout << "              ALL TESTS PASSED SUCCESSFULLY!            \n";

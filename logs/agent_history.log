@@ -311,3 +311,19 @@ Summary of Changes:
 - Compared MLP vs ResNet training progress and final accuracy: ResNet converged significantly faster and achieved a 5x improvement in prediction accuracy (Test MSE 204.74 vs MLP's 1005.30).
 - Registered the ResNet demo and MLP baseline in `main()` to run side-by-side.
 ---
+[2026-07-04 13:42:00] Task: 3.11 Implement Dropout Layer
+Prompt: complete Dropout.hpp implementation and generate Dropout.cpp
+Files Modified:
+- include/nn/Module/Dropout.hpp
+- src/Module/Dropout.cpp
+- tests/test_nn.cpp
+- TASKS.md
+- prompts.md
+Summary of Changes:
+- Created include/nn/Module/Dropout.hpp and implemented standard Dropout constructor and methods.
+- Created src/Module/Dropout.cpp implementing inverted dropout scaling by 1/(1-p) during training and stochastically dropping activations via thread-local RNG.
+- Connected Dropout forward to ModuleBackward to support reverse-mode autograd.
+- Added comprehensive unit tests in tests/test_nn.cpp for both evaluation pass and training pass gradient flow.
+- Successfully compiled and ran all unit tests.
+- Marked Task 3.11 as complete in TASKS.md.
+---

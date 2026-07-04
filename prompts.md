@@ -125,5 +125,8 @@
 ### Prompt 1: ResNet Tabular Regression Experiment
 **Keywords**: ResidualBlock, skip connection, dynamic projection, numerical gradient check, finite differences, 10-variable regression, convergence comparison
 **Summary**: Implemented a temporary `ResidualBlock` class in `src/main.cpp` that implements residual skip connections with dynamic projection shortcuts. Added a numerical gradient check (`checkResidualBlockGradients()`) that compares analytical autograd gradients to finite-difference approximations, validating correct gradient routing with relative errors < 5% under float32 limitations. Designed a deep ResNet model (`Linear(10,128) -> ReLU -> 4x ResidualBlock(128,128) -> Linear(128,1)`) and trained it side-by-side with the standard MLP baseline. Results show ResNet converges 5x better (Test MSE 204.74 vs MLP's 1005.30 after 50 epochs).
+## Session 8 — Dropout Layer Implementation (2026-07-04)
 
-
+### Prompt 1: Implement Dropout Layer
+**Keywords**: Dropout, Module, forward, backward, inverted dropout, thread_local RNG, mask, test_dropout
+**Summary**: Implemented the Dropout regularization layer under the new hybrid Module-Autograd architecture. Created [Dropout.hpp](file:///Users/huynguyen/Documents/CS200-Cpp/include/nn/Module/Dropout.hpp) and [Dropout.cpp](file:///Users/huynguyen/Documents/CS200-Cpp/src/Module/Dropout.cpp) featuring inverted dropout scaling factor $\frac{1}{1-p}$ during training, identity behavior during evaluation, and thread-local uniform real distributions for fast stochastics. Integrated autograd routing via [ModuleBackward](file:///Users/huynguyen/Documents/CS200-Cpp/include/nn/Autograd/ModuleBackward.hpp) and element-wise mask multiplication. Added unit tests verifying both modes and gradient flow in [test_nn.cpp](file:///Users/huynguyen/Documents/CS200-Cpp/tests/test_nn.cpp), compiling and passing all tests successfully.
