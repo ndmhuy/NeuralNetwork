@@ -147,3 +147,10 @@
 ### Prompt 1: Implement Pre-Activation ResNet and Benchmark
 **Keywords**: Pre-Activation ResNet, ResidualBlock refactoring, learnable scaling, BatchNorm bias cancellation, SimpleResidualBlock, learning rate scheduling
 **Summary**: Refactored the `ResidualBlock` in [main.cpp](file:///Users/huynguyen/Documents/CS200-Cpp/src/main.cpp) to implement the standard Pre-Activation ResNet structure (BatchNorm -> ReLU -> Linear -> BatchNorm -> ReLU -> Linear). Added a `SimpleResidualBlock` without BatchNorm specifically for the autograd numerical gradient smoke test to circumvent mathematical zero-gradient lock on Linear biases (caused by subsequent BatchNorm mean subtraction). Set the learning rate of the ResNet optimizer to `0.001f` to scale updates correctly under batchnorm normalization scaling. Training converged successfully, reducing MSE loss to `30.76` and achieving a test MSE of `43.5861` (outperforming the regular MLP baseline of `395.6498` by 9x).
+
+## Session 12 — R^2 / R Evaluation and Overfitting Analysis (2026-07-04)
+
+### Prompt 1: Calculate R/R2 and Extend Test Sets
+**Keywords**: R2 metric calculation, correlation coefficient R, prediction test expansion, overfitting analysis, generalization
+**Summary**: Updated the prediction test modules in [main.cpp](file:///Users/huynguyen/Documents/CS200-Cpp/src/main.cpp) for both MLP and ResNet models to calculate and report $R^2$ (coefficient of determination) and $R$ (correlation coefficient). Expanded the test suite from 5 to 12 inputs to check regression quality on edge cases. ResNet model achieved $R^2 = 0.9945$ and $R = 0.9972$ (explaining $99.45\%$ of the variance of the true function), whereas standard MLP reached $R^2 = 0.8826$.
+

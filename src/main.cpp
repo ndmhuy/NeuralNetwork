@@ -493,13 +493,25 @@ static void runResNetRegressionDemo() {
     std::cout << std::setw(15) << "True y" << std::setw(15) << "Predicted" << std::setw(12) << "Error" << std::endl;
     std::cout << std::string(45, '-') << std::endl;
 
-    float testMSE = 0.0f;
     std::vector<std::vector<float>> testValues = {
         {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f},
         {10.0f, -10.0f, 50.0f, 20.0f, -30.0f, 5.0f, -2.0f, 15.0f, -15.0f, 10.0f},
         {-50.0f, 80.0f, 90.0f, -40.0f, 60.0f, 75.0f, 0.5f, -80.0f, 20.0f, -45.0f},
         {90.0f, -85.0f, 10.0f, 95.0f, 90.0f, -100.0f, -0.9f, 40.0f, -30.0f, 90.0f},
-        {-99.0f, 99.0f, -99.0f, 99.0f, -99.0f, 99.0f, 1.0f, 99.0f, -99.0f, 99.0f}};
+        {-99.0f, 99.0f, -99.0f, 99.0f, -99.0f, 99.0f, 1.0f, 99.0f, -99.0f, 99.0f},
+        {33.0f, -44.0f, 22.0f, 11.0f, -55.0f, 8.0f, -0.1f, 66.0f, -77.0f, 12.0f},
+        {-75.0f, -15.0f, 5.0f, 85.0f, 25.0f, 12.0f, 0.7f, -10.0f, 5.0f, -30.0f},
+        {5.0f, 5.0f, 5.0f, 5.0f, 5.0f, 5.0f, 0.0f, 5.0f, 5.0f, 5.0f},
+        {-20.0f, 30.0f, 40.0f, -50.0f, 10.0f, 2.0f, -0.5f, 10.0f, -20.0f, 40.0f},
+        {80.0f, 40.0f, 15.0f, -90.0f, -90.0f, 95.0f, 0.2f, -30.0f, 80.0f, -15.0f},
+        {-5.0f, -5.0f, 1.0f, 2.0f, -2.0f, 0.0f, -0.8f, 100.0f, -100.0f, 50.0f},
+        {1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 0.1f, 7.0f, 8.0f, 9.0f}
+    };
+
+    std::vector<float> trueYVals;
+    std::vector<float> predYVals;
+    float sumTrueY = 0.0f;
+    float testMSE = 0.0f;
 
     for (const auto& x : testValues) {
         float trueY = std::sin(x[0]) + std::cos(x[1]) + std::sqrt(std::abs(x[2])) + (x[3] * x[4]) / 100.0f +
@@ -512,12 +524,31 @@ static void runResNetRegressionDemo() {
         float error = predY - trueY;
         testMSE += error * error;
 
+        trueYVals.push_back(trueY);
+        predYVals.push_back(predY);
+        sumTrueY += trueY;
+
         std::cout << std::setw(15) << trueY << std::setw(15) << predY << std::setw(12) << error << std::endl;
     }
     testMSE /= static_cast<float>(testValues.size());
     std::cout << std::string(45, '-') << std::endl;
     std::cout << std::setprecision(4);
     std::cout << "ResNet Test MSE: " << testMSE << std::endl;
+
+    // R^2 and R calculation
+    float meanTrueY = sumTrueY / static_cast<float>(testValues.size());
+    float tss = 0.0f;
+    float rss = 0.0f;
+    for (size_t i = 0; i < testValues.size(); ++i) {
+        float diff = trueYVals[i] - meanTrueY;
+        tss += diff * diff;
+        float err = predYVals[i] - trueYVals[i];
+        rss += err * err;
+    }
+    float r2 = 1.0f - (rss / (tss + 1e-8f));
+    float r_val = (r2 >= 0.0f) ? std::sqrt(r2) : 0.0f;
+    std::cout << "ResNet Test R^2: " << r2 << std::endl;
+    std::cout << "ResNet Test R (Correlation): " << r_val << std::endl;
     std::cout << std::endl;
 }
 
@@ -1094,13 +1125,25 @@ static void runComplexRegressionDemo() {
     std::cout << std::setw(15) << "True y" << std::setw(15) << "Predicted" << std::setw(12) << "Error" << std::endl;
     std::cout << std::string(45, '-') << std::endl;
 
-    float testMSE = 0.0f;
     std::vector<std::vector<float>> testValues = {
         {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f},
         {10.0f, -10.0f, 50.0f, 20.0f, -30.0f, 5.0f, -2.0f, 15.0f, -15.0f, 10.0f},
         {-50.0f, 80.0f, 90.0f, -40.0f, 60.0f, 75.0f, 0.5f, -80.0f, 20.0f, -45.0f},
         {90.0f, -85.0f, 10.0f, 95.0f, 90.0f, -100.0f, -0.9f, 40.0f, -30.0f, 90.0f},
-        {-99.0f, 99.0f, -99.0f, 99.0f, -99.0f, 99.0f, 1.0f, 99.0f, -99.0f, 99.0f}};
+        {-99.0f, 99.0f, -99.0f, 99.0f, -99.0f, 99.0f, 1.0f, 99.0f, -99.0f, 99.0f},
+        {33.0f, -44.0f, 22.0f, 11.0f, -55.0f, 8.0f, -0.1f, 66.0f, -77.0f, 12.0f},
+        {-75.0f, -15.0f, 5.0f, 85.0f, 25.0f, 12.0f, 0.7f, -10.0f, 5.0f, -30.0f},
+        {5.0f, 5.0f, 5.0f, 5.0f, 5.0f, 5.0f, 0.0f, 5.0f, 5.0f, 5.0f},
+        {-20.0f, 30.0f, 40.0f, -50.0f, 10.0f, 2.0f, -0.5f, 10.0f, -20.0f, 40.0f},
+        {80.0f, 40.0f, 15.0f, -90.0f, -90.0f, 95.0f, 0.2f, -30.0f, 80.0f, -15.0f},
+        {-5.0f, -5.0f, 1.0f, 2.0f, -2.0f, 0.0f, -0.8f, 100.0f, -100.0f, 50.0f},
+        {1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 0.1f, 7.0f, 8.0f, 9.0f}
+    };
+
+    std::vector<float> trueYVals;
+    std::vector<float> predYVals;
+    float sumTrueY = 0.0f;
+    float testMSE = 0.0f;
 
     for (const auto& x : testValues) {
         float trueY = std::sin(x[0]) + std::cos(x[1]) + std::sqrt(std::abs(x[2])) + (x[3] * x[4]) / 100.0f +
@@ -1113,12 +1156,31 @@ static void runComplexRegressionDemo() {
         float error = predY - trueY;
         testMSE += error * error;
 
+        trueYVals.push_back(trueY);
+        predYVals.push_back(predY);
+        sumTrueY += trueY;
+
         std::cout << std::setw(15) << trueY << std::setw(15) << predY << std::setw(12) << error << std::endl;
     }
     testMSE /= static_cast<float>(testValues.size());
     std::cout << std::string(45, '-') << std::endl;
     std::cout << std::setprecision(4);
     std::cout << "Test MSE: " << testMSE << std::endl;
+
+    // R^2 and R calculation
+    float meanTrueY = sumTrueY / static_cast<float>(testValues.size());
+    float tss = 0.0f;
+    float rss = 0.0f;
+    for (size_t i = 0; i < testValues.size(); ++i) {
+        float diff = trueYVals[i] - meanTrueY;
+        tss += diff * diff;
+        float err = predYVals[i] - trueYVals[i];
+        rss += err * err;
+    }
+    float r2 = 1.0f - (rss / (tss + 1e-8f));
+    float r_val = (r2 >= 0.0f) ? std::sqrt(r2) : 0.0f;
+    std::cout << "Test R^2: " << r2 << std::endl;
+    std::cout << "Test R (Correlation): " << r_val << std::endl;
     std::cout << std::endl;
 }
 

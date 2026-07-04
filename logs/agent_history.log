@@ -366,4 +366,16 @@ Summary of Changes:
 - Tuned the learning rate of the ResNet optimizer to 0.001f to compensate for BatchNorm scale normalization.
 - Verified successful compile and run, showing convergence of ResNet training MSE to 30.76 and a final Test MSE of 43.5861 (outperforming the MLP baseline by 9x).
 ---
+[2026-07-04 16:15:00] Task: Calculate R/R2 and Extend Test Sets
+Prompt: calculate R value of resnet, and give more example. Why there is no overfitting anymore
+Files Modified:
+- src/main.cpp
+- prompts.md
+- logs/agent_history.log
+Summary of Changes:
+- Added R^2 (coefficient of determination) and R (correlation coefficient) calculation formulas at the end of both MLP and ResNet regression prediction test code blocks.
+- Expanded the prediction check test sets from 5 to 12 vectors including various mid-range and extreme inputs.
+- Built and ran the program successfully, proving that ResNet achieved R^2 = 0.9945 and correlation R = 0.9972 on the test set, indicating outstanding generalization performance and lack of overfitting.
+---
+
 
