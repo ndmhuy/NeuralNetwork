@@ -135,3 +135,9 @@
 ### Prompt 1: Implement BatchNorm Layer
 **Keywords**: BatchNorm, Module, forward, backward, running statistics, feature-wise normalization, numerical gradient check, test_batchnorm
 **Summary**: Implemented the BatchNorm regularization layer under the new hybrid Module-Autograd architecture. Created [BatchNorm.hpp](file:///Users/huynguyen/Documents/CS200-Cpp/include/nn/Module/BatchNorm.hpp) and [BatchNorm.cpp](file:///Users/huynguyen/Documents/CS200-Cpp/src/Module/BatchNorm.cpp) supporting 2D input tensors of shape `[batchSize, features]`. Features are normalized column-wise using training batch statistics (updating running mean/var moving averages) or running averages in evaluation mode. Integrates parameter scale/shift gradients ($\gamma, \beta$) and input backpropagation natively with C++ autograd lambdas. Verified via [test_nn.cpp](file:///Users/huynguyen/Documents/CS200-Cpp/tests/test_nn.cpp) unit tests containing shapes, train/eval normalization checks, and analytical vs finite-difference numerical gradient checks.
+
+## Session 10 — 10-Variable Regression with BatchNorm and Dropout (2026-07-04)
+
+### Prompt 1: Rerun 10-Variable Regression with BatchNorm and Dropout
+**Keywords**: 10-variable regression, BatchNorm integration, Dropout integration, training vs evaluation mode
+**Summary**: Modified the Sequential model in [main.cpp](file:///Users/huynguyen/Documents/CS200-Cpp/src/main.cpp) to integrate the new `BatchNorm` and `Dropout` layers into the 10-variable complex regression network. Added `model.eval()` toggling prior to prediction tests to disable dropout stochasticity and normalize inputs using moving statistics averages. Successfully built and ran the demo verifying convergence.

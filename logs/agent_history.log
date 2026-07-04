@@ -343,3 +343,13 @@ Summary of Changes:
 - Re-configured and compiled tests, verifying all 12 unit tests pass successfully.
 - Marked Task 3.12 as complete in TASKS.md.
 ---
+[2026-07-04 15:35:00] Task: Rerun 10-var Regression with BatchNorm & Dropout
+Prompt: explain the size of Tensor in constructor. Why there is no parallelization calculation. Rerun the 10var regression with BatchNorm and Dropout
+Files Modified:
+- src/main.cpp
+- prompts.md
+Summary of Changes:
+- Integrated BatchNorm and Dropout layers into the 10-variable complex regression Sequential model in main.cpp.
+- Added model.eval() toggle before test predictions.
+- Successfully compiled and ran the demo verifying convergence of the network (MSE Loss decreased from ~2006 to ~221, final test MSE was 410.48).
+---

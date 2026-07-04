@@ -14,6 +14,8 @@
 #include "nn/Module/Linear.hpp"
 #include "nn/Module/Activation.hpp"
 #include "nn/Module/Sequential.hpp"
+#include "nn/Module/Dropout.hpp"
+#include "nn/Module/BatchNorm.hpp"
 #include "nn/Optim/SGD.hpp"
 #include "nn/Data/DataSample.hpp"
 #include "nn/Data/DataLoader.hpp"
@@ -920,18 +922,26 @@ static void runComplexRegressionDemo() {
     // ── Step 2: Build model ──
     nn::Sequential model;
     model.add(std::make_unique<nn::Linear>(10, 128));
+    model.add(std::make_unique<nn::BatchNorm>(128));
     model.add(nn::Activation::ReLU());
+    model.add(std::make_unique<nn::Dropout>(0.1f));
+
     model.add(std::make_unique<nn::Linear>(128, 256));
+    model.add(std::make_unique<nn::BatchNorm>(256));
     model.add(nn::Activation::Tanh());
+    model.add(std::make_unique<nn::Dropout>(0.1f));
+
     model.add(std::make_unique<nn::Linear>(256, 128));
+    model.add(std::make_unique<nn::BatchNorm>(128));
     model.add(nn::Activation::ReLU());
+    model.add(std::make_unique<nn::Dropout>(0.1f));
+
     model.add(std::make_unique<nn::Linear>(128, 1));
 
     auto params = model.parameters();
     int totalParams = 0;
     for (nn::Tensor* p : params) totalParams += p->size();
-    std::cout << "Model Architecture: Linear(10,128) -> ReLU -> Linear(128,256) -> Tanh -> Linear(256,128) -> ReLU -> "
-                 "Linear(128,1)"
+    std::cout << "Model Architecture: Linear(10,128) -> BatchNorm(128) -> ReLU -> Dropout(0.1) -> Linear(128,256) -> BatchNorm(256) -> Tanh -> Dropout(0.1) -> Linear(256,128) -> BatchNorm(128) -> ReLU -> Dropout(0.1) -> Linear(128,1)"
               << std::endl;
     std::cout << "Total trainable parameters: " << totalParams << std::endl;
     std::cout << std::endl;
@@ -1007,7 +1017,8 @@ static void runComplexRegressionDemo() {
     std::cout << std::endl;
 
     // ── Step 4: Test predictions ──
-    std::cout << "=== Prediction Test ===" << std::endl;
+    model.eval();
+    std::cout << "=== Prediction Test (Evaluation Mode) ===" << std::endl;
     std::cout << std::setprecision(2);
     std::cout << std::setw(15) << "True y" << std::setw(15) << "Predicted" << std::setw(12) << "Error" << std::endl;
     std::cout << std::string(45, '-') << std::endl;
