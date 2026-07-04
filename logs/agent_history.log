@@ -353,3 +353,17 @@ Summary of Changes:
 - Added model.eval() toggle before test predictions.
 - Successfully compiled and ran the demo verifying convergence of the network (MSE Loss decreased from ~2006 to ~221, final test MSE was 410.48).
 ---
+[2026-07-04 16:00:00] Task: Implement Pre-Activation ResNet and Benchmark
+Prompt: invent the best model to regress the 10 var. composing resnet, batchnorm, dropout. Should we limit Dropout to the end. implement and benchmark.
+Files Modified:
+- src/main.cpp
+- prompts.md
+- logs/agent_history.log
+Summary of Changes:
+- Refactored ResidualBlock inside main.cpp to implement the Pre-Activation ResNet design containing BatchNorm and ReLU layers before Linear weight layers.
+- Introduced SimpleResidualBlock without BatchNorm for the autograd numerical gradient test to avoid mathematically zero-gradient locks on Linear biases due to downstream BatchNorm column centering.
+- Integrated trailing BatchNorm, ReLU, and Dropout(0.1) before the final Linear layer in runResNetRegressionDemo.
+- Tuned the learning rate of the ResNet optimizer to 0.001f to compensate for BatchNorm scale normalization.
+- Verified successful compile and run, showing convergence of ResNet training MSE to 30.76 and a final Test MSE of 43.5861 (outperforming the MLP baseline by 9x).
+---
+

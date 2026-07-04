@@ -141,3 +141,9 @@
 ### Prompt 1: Rerun 10-Variable Regression with BatchNorm and Dropout
 **Keywords**: 10-variable regression, BatchNorm integration, Dropout integration, training vs evaluation mode
 **Summary**: Modified the Sequential model in [main.cpp](file:///Users/huynguyen/Documents/CS200-Cpp/src/main.cpp) to integrate the new `BatchNorm` and `Dropout` layers into the 10-variable complex regression network. Added `model.eval()` toggling prior to prediction tests to disable dropout stochasticity and normalize inputs using moving statistics averages. Successfully built and ran the demo verifying convergence.
+
+## Session 11 — Pre-Activation ResNet Optimization (2026-07-04)
+
+### Prompt 1: Implement Pre-Activation ResNet and Benchmark
+**Keywords**: Pre-Activation ResNet, ResidualBlock refactoring, learnable scaling, BatchNorm bias cancellation, SimpleResidualBlock, learning rate scheduling
+**Summary**: Refactored the `ResidualBlock` in [main.cpp](file:///Users/huynguyen/Documents/CS200-Cpp/src/main.cpp) to implement the standard Pre-Activation ResNet structure (BatchNorm -> ReLU -> Linear -> BatchNorm -> ReLU -> Linear). Added a `SimpleResidualBlock` without BatchNorm specifically for the autograd numerical gradient smoke test to circumvent mathematical zero-gradient lock on Linear biases (caused by subsequent BatchNorm mean subtraction). Set the learning rate of the ResNet optimizer to `0.001f` to scale updates correctly under batchnorm normalization scaling. Training converged successfully, reducing MSE loss to `30.76` and achieving a test MSE of `43.5861` (outperforming the regular MLP baseline of `395.6498` by 9x).
