@@ -129,4 +129,9 @@
 
 ### Prompt 1: Implement Dropout Layer
 **Keywords**: Dropout, Module, forward, backward, inverted dropout, thread_local RNG, mask, test_dropout
-**Summary**: Implemented the Dropout regularization layer under the new hybrid Module-Autograd architecture. Created [Dropout.hpp](file:///Users/huynguyen/Documents/CS200-Cpp/include/nn/Module/Dropout.hpp) and [Dropout.cpp](file:///Users/huynguyen/Documents/CS200-Cpp/src/Module/Dropout.cpp) featuring inverted dropout scaling factor $\frac{1}{1-p}$ during training, identity behavior during evaluation, and thread-local uniform real distributions for fast stochastics. Integrated autograd routing via [ModuleBackward](file:///Users/huynguyen/Documents/CS200-Cpp/include/nn/Autograd/ModuleBackward.hpp) and element-wise mask multiplication. Added unit tests verifying both modes and gradient flow in [test_nn.cpp](file:///Users/huynguyen/Documents/CS200-Cpp/tests/test_nn.cpp), compiling and passing all tests successfully.
+
+## Session 9 — BatchNorm Layer Implementation (2026-07-04)
+
+### Prompt 1: Implement BatchNorm Layer
+**Keywords**: BatchNorm, Module, forward, backward, running statistics, feature-wise normalization, numerical gradient check, test_batchnorm
+**Summary**: Implemented the BatchNorm regularization layer under the new hybrid Module-Autograd architecture. Created [BatchNorm.hpp](file:///Users/huynguyen/Documents/CS200-Cpp/include/nn/Module/BatchNorm.hpp) and [BatchNorm.cpp](file:///Users/huynguyen/Documents/CS200-Cpp/src/Module/BatchNorm.cpp) supporting 2D input tensors of shape `[batchSize, features]`. Features are normalized column-wise using training batch statistics (updating running mean/var moving averages) or running averages in evaluation mode. Integrates parameter scale/shift gradients ($\gamma, \beta$) and input backpropagation natively with C++ autograd lambdas. Verified via [test_nn.cpp](file:///Users/huynguyen/Documents/CS200-Cpp/tests/test_nn.cpp) unit tests containing shapes, train/eval normalization checks, and analytical vs finite-difference numerical gradient checks.

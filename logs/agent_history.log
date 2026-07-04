@@ -327,3 +327,19 @@ Summary of Changes:
 - Successfully compiled and ran all unit tests.
 - Marked Task 3.11 as complete in TASKS.md.
 ---
+[2026-07-04 15:20:00] Task: 3.12 Implement BatchNorm Layer
+Prompt: now move to BatchNorm, check DataLoader what is the tensor form of a batch
+Files Modified:
+- include/nn/Module/BatchNorm.hpp
+- src/Module/BatchNorm.cpp
+- tests/test_nn.cpp
+- TASKS.md
+- prompts.md
+Summary of Changes:
+- Modified include/nn/Module/BatchNorm.hpp to declare standard 2D BatchNorm class with feature-wise params and moving statistics.
+- Implemented BatchNorm constructor, training forward pass (batch stats, moving averages update), evaluation forward pass (running stats), and analytical backpropagation in src/Module/BatchNorm.cpp.
+- Bound BatchNorm forward outputs to ModuleBackward node for reverse autograd integration.
+- Added test_batchnorm() unit tests in tests/test_nn.cpp assessing training/evaluation outputs, moving statistics updates, and finite-difference gradient checks.
+- Re-configured and compiled tests, verifying all 12 unit tests pass successfully.
+- Marked Task 3.12 as complete in TASKS.md.
+---

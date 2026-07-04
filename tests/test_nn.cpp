@@ -11,6 +11,7 @@
 #include "nn/Module/Activation.hpp"
 #include "nn/Module/Sequential.hpp"
 #include "nn/Module/Dropout.hpp"
+#include "nn/Module/BatchNorm.hpp"
 #include "nn/Optim/SGD.hpp"
 #include "nn/Autograd/NoGrad.hpp"
 #include "nn/Loss/MSELoss.hpp"
@@ -480,6 +481,91 @@ bool test_dropout() {
     return true;
 }
 
+// ── Test 12: BatchNorm Layer ──
+bool test_batchnorm() {
+    // 3 samples, 2 features
+    nn::Tensor input({
+        1.0f, 2.0f,
+        3.0f, 1.0f,
+        5.0f, 6.0f
+    }, {3, 2});
+    input.setRequiresGrad(true);
+
+    nn::BatchNorm bn(2, 1e-5f, 0.1f);
+
+    // Test Forward (Training Mode)
+    nn::Tensor outTrain = bn.forward(input);
+
+    float mean0 = 3.0f;
+    float var0 = 8.0f / 3.0f;
+    float mean1 = 3.0f;
+    float var1 = 14.0f / 3.0f;
+
+    // Check shapes
+    ASSERT_EQ(outTrain.shape()[0], 3);
+    ASSERT_EQ(outTrain.shape()[1], 2);
+
+    // Check normalized values
+    ASSERT_FLOAT_EQ(outTrain({0, 0}), (1.0f - mean0) / std::sqrt(var0 + 1e-5f), 1e-4f);
+    ASSERT_FLOAT_EQ(outTrain({0, 1}), (2.0f - mean1) / std::sqrt(var1 + 1e-5f), 1e-4f);
+
+    // Check that running stats are updated
+    ASSERT_FLOAT_EQ(bn.runningMean().flat(0), 0.3f, 1e-5f);
+    ASSERT_FLOAT_EQ(bn.runningMean().flat(1), 0.3f, 1e-5f);
+    ASSERT_FLOAT_EQ(bn.runningVar().flat(0), 0.9f * 1.0f + 0.1f * var0, 1e-5f);
+    ASSERT_FLOAT_EQ(bn.runningVar().flat(1), 0.9f * 1.0f + 0.1f * var1, 1e-5f);
+
+    // Test Backward (Training Mode) - Numerical Gradient Check
+    nn::Tensor gradOutput({
+        1.5f, -0.5f,
+        2.0f, 1.0f,
+        -1.0f, 0.5f
+    }, {3, 2});
+
+    outTrain.backward(gradOutput);
+    ASSERT_TRUE(input.grad() != nullptr);
+
+    // Reset gradients
+    input.setGrad(nullptr);
+    bn.parameters()[0]->setGrad(nullptr); // gamma
+    bn.parameters()[1]->setGrad(nullptr); // beta
+
+    // Re-run forward/backward to get clean analytical gradients
+    nn::Tensor outTrain2 = bn.forward(input);
+    outTrain2.backward(gradOutput);
+
+    float analyticalGrad = input.grad()->flat(2); // input({1, 0}) is index 2
+
+    // Finite difference check for input({1, 0})
+    float eps = 1e-4f;
+    float originalVal = input.flat(2);
+
+    input.flat(2) = originalVal + eps;
+    nn::Tensor outPlus = bn.forward(input);
+    float lossPlus = 0.0f;
+    for(int i = 0; i < 6; ++i) lossPlus += outPlus.flat(i) * gradOutput.flat(i);
+
+    input.flat(2) = originalVal - eps;
+    nn::Tensor outMinus = bn.forward(input);
+    float lossMinus = 0.0f;
+    for(int i = 0; i < 6; ++i) lossMinus += outMinus.flat(i) * gradOutput.flat(i);
+
+    input.flat(2) = originalVal; // restore
+
+    float numericalGrad = (lossPlus - lossMinus) / (2.0f * eps);
+    float diff = std::abs(analyticalGrad - numericalGrad);
+    ASSERT_TRUE(diff < 1e-2f);
+
+    // Test Eval Mode
+    bn.eval();
+    nn::Tensor outEval = bn.forward(input);
+    float evalVar0 = bn.runningVar().flat(0);
+    float evalMean0 = bn.runningMean().flat(0);
+    ASSERT_FLOAT_EQ(outEval({0, 0}), (1.0f - evalMean0) / std::sqrt(evalVar0 + 1e-5f), 1e-4f);
+
+    return true;
+}
+
 int main() {
     std::cout << "========================================================\n";
     std::cout << "                NN LIBRARY UNIT TESTS                   \n";
@@ -496,6 +582,7 @@ int main() {
     RUN_TEST(test_nograd);
     RUN_TEST(test_losses);
     RUN_TEST(test_dropout);
+    RUN_TEST(test_batchnorm);
 
     std::cout << "========================================================\n";
     std::cout << "              ALL TESTS PASSED SUCCESSFULLY!            \n";

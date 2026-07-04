@@ -64,7 +64,7 @@
 - [x] **3.9** Implement `MSELoss` (mean squared error with gradient)
 - [x] **3.10** Implement `CrossEntropyLoss` (with softmax + log-likelihood)
 - [x] **3.11** Implement `Dropout` layer (random mask during training, pass-through during eval)
-- [ ] **3.12** Implement `BatchNorm` layer (running mean/var, gamma/beta)
+- [x] **3.12** Implement `BatchNorm` layer (running mean/var, gamma/beta)
 - [ ] **3.13** Implement `Adam` optimizer (moment estimates, bias correction)
 - [ ] **3.14** Implement `SequentialBuilder` (fluent API: `.add<Linear>(1,32).add(Activation::ReLU()).build()`)
 - [ ] **3.15** Implement `TrainingCallback` interface + `PrintLogger` + `EarlyStopping`
