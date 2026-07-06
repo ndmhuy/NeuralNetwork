@@ -17,6 +17,7 @@ set(LIB_SRC_FILES ${SRC_FILES})
 list(REMOVE_ITEM LIB_SRC_FILES "${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp")
 list(REMOVE_ITEM LIB_SRC_FILES "${CMAKE_CURRENT_SOURCE_DIR}/src/benchmark.cpp")
 list(REMOVE_ITEM LIB_SRC_FILES "${CMAKE_CURRENT_SOURCE_DIR}/src/quant.cpp")
+list(REMOVE_ITEM LIB_SRC_FILES "${CMAKE_CURRENT_SOURCE_DIR}/src/protein.cpp")
 
 # Create the main executable
 add_executable(nn_demo ${LIB_SRC_FILES} src/main.cpp)
@@ -60,5 +61,10 @@ target_link_libraries(nn_benchmark ${METAL_LIBRARY} ${FOUNDATION_LIBRARY} ${QUAR
 # Create the quant demo executable
 add_executable(quant_demo ${LIB_SRC_FILES} src/quant.cpp)
 target_link_libraries(quant_demo ${METAL_LIBRARY} ${FOUNDATION_LIBRARY} ${QUARTZCORE_LIBRARY})
+
+# Create the protein demo executable
+add_executable(protein_demo ${LIB_SRC_FILES} src/protein.cpp)
+target_link_libraries(protein_demo ${METAL_LIBRARY} ${FOUNDATION_LIBRARY} ${QUARTZCORE_LIBRARY})
+
 
 
