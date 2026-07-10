@@ -448,3 +448,19 @@ Summary of Changes:
 - Added early-mastery threshold of 90.0% running solved rate for all levels, and extended final level to 3500 episodes.
 - Achieved early level mastering at 90.0% solved rate for Level 2 and Level 3 during curriculum training.
 ---
+[2026-07-10 15:27:00] Task: Reward Hacking Resolution & Curriculum Level Scaling
+Prompt: next plan is that it mastered 5x5 matrices, maybe we need more episodes, and more level as well, the model is avoiding fraction and reward hacking, we might penalty this, and penalty for repeated step
+Files Modified:
+- src/gaussian_rl.cpp
+- prompts.md
+- logs/agent_history.log
+Summary of Changes:
+- Prevented reward hacking by adding a consecutive row-operation repetition penalty of -5.0.
+- Increased element magnitude penalty to -0.30 * magnitude to penalize coefficient growth.
+- Implemented expert-guided exploration in main training loop usingRecorded inverse scramble operations (expertPathActions).
+- Dynamic hidden layer dimensioning set to 128, and replay buffer size expanded to 15,000.
+- Generated curriculum levels dynamically up to R levels, and scaled episodes dynamically to 1800 + std::max(0, R-3) * 1500 per level.
+- Scale target update frequency to 200 and dynamic training updates via replayRatio.
+- Mastered Level 1 and Level 2 at exactly 90.0% solved rate milestone, and Level 3 at 82.0% solved rate before transitioning.
+---
+

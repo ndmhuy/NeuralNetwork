@@ -190,14 +190,35 @@ public:
     std::vector<Action> actions;
     int steps;
     int maxSteps;
+    std::vector<int> expertPathActions;
+    Action lastAction;
 
     GaussianEliminationEnv(int rows, int cols) : R(rows), C(cols), steps(0), maxSteps(rows * 4) {
         generateActions();
     }
 
+    int findActionIndex(Action target) {
+        if (target.type == Action::SWAP && target.r1 > target.r2) {
+            std::swap(target.r1, target.r2);
+        }
+        for (size_t i = 0; i < actions.size(); ++i) {
+            const auto& act = actions[i];
+            if (act.type != target.type) continue;
+            if (act.type == Action::SWAP) {
+                if (act.r1 == target.r1 && act.r2 == target.r2) return i;
+            } else if (act.type == Action::ADD_MULTIPLE) {
+                if (act.r1 == target.r1 && act.r2 == target.r2 && std::abs(act.coeff - target.coeff) < 1e-4f) return i;
+            } else if (act.type == Action::DIVIDE) {
+                if (act.r1 == target.r1) return i;
+            }
+        }
+        return -1;
+    }
+
     // Reset with curriculum scrambled matrices
     void reset(int scrambleSteps, std::mt19937& rng) {
         steps = 0;
+        lastAction = Action{Action::SWAP, -1, -1, 0.0f};
         matrix.assign(R, std::vector<float>(C, 0.0f));
         
         // Generate solved identity matrix with integer solutions in [-2, 2]
@@ -212,6 +233,8 @@ public:
         // Apply scramble row operations in reverse
         std::uniform_int_distribution<int> multDist(2, 3);
         std::uniform_int_distribution<int> signDist(0, 1);
+        std::vector<Action> scrambleInverses;
+
         for (int step = 0; step < scrambleSteps; ++step) {
             int scrambleType = std::uniform_int_distribution<int>(0, 2)(rng);
             if (scrambleType == 0) { // Row swap
@@ -219,6 +242,7 @@ public:
                 int r2 = std::uniform_int_distribution<int>(0, R - 1)(rng);
                 if (r1 != r2) {
                     std::swap(matrix[r1], matrix[r2]);
+                    scrambleInverses.push_back({Action::SWAP, r1, r2, 0.0f});
                 }
             } else if (scrambleType == 1) { // Row addition
                 int r1 = std::uniform_int_distribution<int>(0, R - 1)(rng);
@@ -229,6 +253,7 @@ public:
                     for (int col = 0; col < C; ++col) {
                         matrix[r1][col] += coeff * matrix[r2][col];
                     }
+                    scrambleInverses.push_back({Action::ADD_MULTIPLE, r1, r2, -coeff});
                 }
             } else { // Row multiplication
                 int r = std::uniform_int_distribution<int>(0, R - 1)(rng);
@@ -236,6 +261,16 @@ public:
                 for (int col = 0; col < C; ++col) {
                     matrix[r][col] *= coeff;
                 }
+                scrambleInverses.push_back({Action::DIVIDE, r, -1, 0.0f});
+            }
+        }
+
+        // Convert the reverse sequence of inverses to expert action indices
+        expertPathActions.clear();
+        for (int i = (int)scrambleInverses.size() - 1; i >= 0; --i) {
+            int actIdx = findActionIndex(scrambleInverses[i]);
+            if (actIdx != -1) {
+                expertPathActions.push_back(actIdx);
             }
         }
     }
@@ -278,17 +313,22 @@ public:
         // Reward shaping: always additive to ensure correct relative ordering
         float reward = -2.0f; // step penalty
 
-        // Magnitude penalty: penalize large coefficients
+        // Magnitude penalty: penalize large coefficients (discourages reward hacking)
         float magnitude = 0.0f;
         for (int r = 0; r < R; ++r) {
             for (int col = 0; col < C; ++col) {
                 magnitude += std::abs(matrix[r][col]);
             }
         }
-        reward -= 0.10f * magnitude;
+        reward -= 0.30f * magnitude;
 
         // Loop / no-op penalty
         if (isSameMatrix(prev, matrix)) {
+            reward -= 5.0f;
+        }
+
+        // Penalty for repeating the exact same row operation consecutively
+        if (act.type == lastAction.type && act.r1 == lastAction.r1 && act.r2 == lastAction.r2) {
             reward -= 5.0f;
         }
 
@@ -302,6 +342,8 @@ public:
         } else if (solved) {
             reward += 30.0f;
         }
+
+        lastAction = act;
 
         return {reward, done};
     }
@@ -415,24 +457,26 @@ public:
     int actionDim;
 
     DQNAgent(int sDim, int aDim, int maxEpisodes)
-        : replayBuffer(5000), epsilon(1.0f), epsilonMin(0.05f), gamma(0.98f), stateDim(sDim), actionDim(aDim) {
+        : replayBuffer(15000), epsilon(1.0f), epsilonMin(0.05f), gamma(0.98f), stateDim(sDim), actionDim(aDim) {
         
         epsilonDecay = std::pow(0.05f, 1.0f / (maxEpisodes * 0.70f));
 
+        int hiddenDim = 128;
+
         // Build networks dynamically for arbitrary dimensions
         model = std::make_shared<nn::Sequential>();
-        model->add(std::make_unique<nn::Linear>(stateDim, 128));
+        model->add(std::make_unique<nn::Linear>(stateDim, hiddenDim));
         model->add(nn::Activation::ReLU());
-        model->add(std::make_unique<nn::Linear>(128, 128));
+        model->add(std::make_unique<nn::Linear>(hiddenDim, hiddenDim));
         model->add(nn::Activation::ReLU());
-        model->add(std::make_unique<nn::Linear>(128, actionDim));
+        model->add(std::make_unique<nn::Linear>(hiddenDim, actionDim));
 
         targetModel = std::make_shared<nn::Sequential>();
-        targetModel->add(std::make_unique<nn::Linear>(stateDim, 128));
+        targetModel->add(std::make_unique<nn::Linear>(stateDim, hiddenDim));
         targetModel->add(nn::Activation::ReLU());
-        targetModel->add(std::make_unique<nn::Linear>(128, 128));
+        targetModel->add(std::make_unique<nn::Linear>(hiddenDim, hiddenDim));
         targetModel->add(nn::Activation::ReLU());
-        targetModel->add(std::make_unique<nn::Linear>(128, actionDim));
+        targetModel->add(std::make_unique<nn::Linear>(hiddenDim, actionDim));
 
         // Copy initial weights to target
         updateTargetWeights(*model, *targetModel);
@@ -446,7 +490,10 @@ public:
             std::uniform_int_distribution<int> actDist(0, actionDim - 1);
             return actDist(rng);
         }
+        return selectActionGreedy(state);
+    }
 
+    int selectActionGreedy(const nn::Tensor& state) {
         nn::Tensor qValues;
         {
             nn::NoGrad guard;
@@ -560,11 +607,15 @@ int main() {
     std::cout << "State space size:  " << stateDim << std::endl;
     std::cout << "Action space size: " << actionDim << std::endl;
 
-    // Curriculum levels: scramble steps
-    std::vector<int> curriculum = {1, 2, 3};
-    int maxEpisodesPerLevel = 1800;
+    // Curriculum levels: scramble steps dynamically created up to R
+    std::vector<int> curriculum;
+    for (int lvl = 1; lvl <= R; ++lvl) {
+        curriculum.push_back(lvl);
+    }
+    
+    int maxEpisodesPerLevel = 1800 + std::max(0, R - 3) * 1500;
     int batchSize = 32;
-    int targetUpdateFreq = 100;
+    int targetUpdateFreq = (R >= 4) ? 200 : 100;
 
     std::cout << "Initializing DQNAgent..." << std::endl;
     DQNAgent agent(stateDim, actionDim, maxEpisodesPerLevel);
@@ -586,7 +637,7 @@ int main() {
 
         std::vector<float> successHistory;
 
-        int epLimit = (levelIdx == (int)curriculum.size() - 1) ? 3500 : maxEpisodesPerLevel;
+        int epLimit = (levelIdx == (int)curriculum.size() - 1) ? (int)(maxEpisodesPerLevel * 1.5) : maxEpisodesPerLevel;
         for (int ep = 0; ep < epLimit; ++ep) {
             if (g_stopRLTraining) break;
             
@@ -595,8 +646,22 @@ int main() {
             bool done = false;
             float totalEpReward = 0.0f;
 
+            // 50% chance to use expert-guided exploration (helps fill replay buffer with success transitions)
+            bool useExpertExploration = (std::uniform_real_distribution<float>(0.0f, 1.0f)(rng) < 0.5f);
+
             while (!done) {
-                int actIdx = agent.selectAction(s, rng);
+                int actIdx = -1;
+                std::uniform_real_distribution<float> dist(0.0f, 1.0f);
+                if (dist(rng) < agent.epsilon) {
+                    if (useExpertExploration && (env.steps < (int)env.expertPathActions.size())) {
+                        actIdx = env.expertPathActions[env.steps];
+                    } else {
+                        std::uniform_int_distribution<int> actDist(0, actionDim - 1);
+                        actIdx = actDist(rng);
+                    }
+                } else {
+                    actIdx = agent.selectActionGreedy(s);
+                }
                 bool exploded = false;
                 auto [reward, nextDone] = env.step(actIdx, exploded);
                 done = nextDone;
@@ -607,9 +672,12 @@ int main() {
                 s = nextS;
                 totalEpReward += reward;
 
-                // Train model
+                // Train model with dynamic replay ratio to increase sample efficiency on larger matrices
                 if (agent.replayBuffer.size() >= (size_t)batchSize) {
-                    agent.train(batchSize);
+                    int replayRatio = (R >= 4) ? 2 : 1;
+                    for (int rpt = 0; rpt < replayRatio; ++rpt) {
+                        agent.train(batchSize);
+                    }
                 }
             }
 
