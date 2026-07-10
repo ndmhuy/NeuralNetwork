@@ -2,13 +2,14 @@
 
 A high-performance, from-scratch C++20 Deep Learning library imitating PyTorch, ported and expanded from a prior [C# NeuralNetwork project](https://github.com/huynguyen/Perceptron).
 
-## Current Status: Phase 3.5 & 4 Complete ✅
+## Current Status: Phase 3.5, 4 & 9 Complete ✅
 
 The library compiles and fully supports:
 - **Phase 1**: Core C++ MLP training.
 - **Phase 2**: ARM NEON SIMD optimizations, tiled cache-aligned matrix multiplication, custom thread pool, and fused expression templates (.lazy() math templates).
 - **Phase 3 & 3.5**: Autograd engine with dynamic computational graph, custom leaf module backprop routing (Pytorch-style pure module architecture), Loss layers, and SGD with momentum.
 - **Phase 4**: Apple Metal GPU acceleration for zero-copy unified memory matrix math.
+- **Phase 9**: Reinforcement Learning DQN agent solving matrix Gaussian elimination with dynamic dimensions and integer shortcuts (human heuristics).
 - **ResNet Support**: Dynamic branch addition, autograd skip connection routing, and Residual Blocks.
 
 ## Features (Implemented)
@@ -35,8 +36,11 @@ The library compiles and fully supports:
 ## Build
 
 ```bash
-mkdir build && cd build && cmake .. && make
+mkdir build && cd build && cmake .. && make -j4
+# Run standard deep learning training demo
 ./nn_demo
+# Run reinforcement learning matrix elimination demo
+./gaussian_rl_demo
 ```
 
 ## Requirements
