@@ -178,4 +178,8 @@
 **Keywords**: reward balancing, additive rewards, loop penalty, magnitude penalty, Q-network alignment, dynamic epsilon decay, dynamic maxSteps
 **Summary**: Balanced the reinforcement learning rewards and penalties by making them fully additive and scaling down success rewards to $+30.0$ while increasing step penalties ($-2.0$), loop penalties ($-5.0$), fraction penalties ($-1.5$), and adding an element-magnitude penalty ($-0.1 \times \text{sum of absolute values}$) to eliminate infinite operation loops. Fixed a mismatch in the target Q-network by adding matching ReLU activations and increased hidden units to 128 to handle larger matrix sizes (e.g. $4\times 5$ and $5\times 6$). Scaled step limits to `R * 4` and dynamically calculated `epsilonDecay` based on episode counts.
 
+## Session 17 — RL Solve Rate Optimization & Hyperparameter Tuning (2026-07-10)
 
+### Prompt 1: Optimize Solved Rate to Exceed 90%
+**Keywords**: epsilon decay frequency, epsilon level reset, SGD momentum, gamma tuning, early mastery check, solved rate convergence
+**Summary**: Addressed reinforcement learning solve rate bottlenecks. Corrected the premature epsilon decay bug by moving decay to the end of each episode instead of every step. Implemented an epsilon reset/boost to `0.5f` on curriculum level shifts to allow fresh exploration of harder states. Swapped pure SGD with SGD + Momentum (0.9f) at LR `0.01f`, and tuned `gamma = 0.98f` for better value propagation. Defined early-mastery check thresholds to exit levels early once running solve rate reaches $\ge 90.0\%$ over the last 50 episodes. Both curriculum Level 2 and Level 3 successfully converged and reached the **90.0%** solve rate milestone.

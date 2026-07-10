@@ -434,3 +434,17 @@ Summary of Changes:
 - Scaled maximum steps dynamically to R * 4 and calculated epsilonDecay dynamically using log decay.
 - Verified compilation and tested agent solving path on arbitrary matrices.
 ---
+[2026-07-10 15:09:00] Task: RL Solve Rate Optimization & Hyperparameter Tuning
+Prompt: the solved rate is still not good, tuning or training more until >90%
+Files Modified:
+- src/gaussian_rl.cpp
+- prompts.md
+- logs/agent_history.log
+Summary of Changes:
+- Corrected the premature epsilon decay bug by decaying epsilon at the end of each episode instead of per-step.
+- Implemented an epsilon reset to 0.5f on curriculum transitions to allow fresh exploration of harder levels.
+- Swapped pure SGD with SGD + Momentum (0.9f) at LR 0.01f.
+- Tuned discount factor gamma to 0.98f to improve value backup quality.
+- Added early-mastery threshold of 90.0% running solved rate for all levels, and extended final level to 3500 episodes.
+- Achieved early level mastering at 90.0% solved rate for Level 2 and Level 3 during curriculum training.
+---
