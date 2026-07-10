@@ -421,8 +421,16 @@ Summary of Changes:
 - Added a curriculum learning routine that trains the agent on progressively larger scramble steps.
 - Implemented standard Gauss-Jordan comparison and a fully interactive console menu to input custom matrix values.
 ---
-
-
-
-
-
+[2026-07-10 15:04:00] Task: Balanced Rewards & Target Network Alignment
+Prompt: the model seems to create many loops, or a lot of step, increase the penalty
+Files Modified:
+- src/gaussian_rl.cpp
+- prompts.md
+- logs/agent_history.log
+Summary of Changes:
+- Redesigned reinforcement learning environment rewards to be fully additive.
+- Increased step penalty to -2.0, loop penalty to -5.0, fraction penalty to -1.5, and added an element-magnitude penalty (-0.1 * sum of absolute values) to eliminate cycles.
+- Aligned target Q-network architecture with matching ReLU activations and scaled hidden units to 128 for larger dimensions.
+- Scaled maximum steps dynamically to R * 4 and calculated epsilonDecay dynamically using log decay.
+- Verified compilation and tested agent solving path on arbitrary matrices.
+---

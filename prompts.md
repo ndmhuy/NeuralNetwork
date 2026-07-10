@@ -172,3 +172,10 @@
 **Keywords**: reinforcement learning, Q-learning, Deep Q-Network, Gaussian elimination, RREF, curriculum learning, fractions penalty
 **Summary**: Designed and built a reinforcement learning system to perform matrix Gaussian elimination with human-like heuristics (minimizing step count and avoiding fractions). Implemented a dynamic `GaussianEliminationEnv` and a `DQNAgent` using our C++20 deep learning library. Configured curriculum learning levels to scale scramble steps. Added standard Gauss-Jordan solver for comparison and a fully interactive console loop.
 
+## Session 16 — Balancing Rewards & Matched Target Q-Network Architecture (2026-07-10)
+
+### Prompt 1: Balance Rewards/Penalties and Fix Target Network Activations
+**Keywords**: reward balancing, additive rewards, loop penalty, magnitude penalty, Q-network alignment, dynamic epsilon decay, dynamic maxSteps
+**Summary**: Balanced the reinforcement learning rewards and penalties by making them fully additive and scaling down success rewards to $+30.0$ while increasing step penalties ($-2.0$), loop penalties ($-5.0$), fraction penalties ($-1.5$), and adding an element-magnitude penalty ($-0.1 \times \text{sum of absolute values}$) to eliminate infinite operation loops. Fixed a mismatch in the target Q-network by adding matching ReLU activations and increased hidden units to 128 to handle larger matrix sizes (e.g. $4\times 5$ and $5\times 6$). Scaled step limits to `R * 4` and dynamically calculated `epsilonDecay` based on episode counts.
+
+
