@@ -165,3 +165,10 @@
 ### Prompt 1: Solve a Complex Biophysical Problem
 **Keywords**: CASP dataset, protein folding, biophysical features, Pre-Activation ResNet, R2 score, Pearson R
 **Summary**: Created a complete biophysical forecasting demo target `protein_demo`. Designed a preprocessing script [prepare_protein_data.py](file:///Users/huynguyen/Documents/CS200-Cpp/scripts/prepare_protein_data.py) to load 45,730 instances from the CASP dataset, partition them chronologically (80% train / 20% test), and normalize the 9 structural features via z-score. Created [protein.cpp](file:///Users/huynguyen/Documents/CS200-Cpp/src/protein.cpp) containing a deep Pre-Activation ResNet (`Linear(9,128) -> 4x ResidualBlock(128,128) -> BatchNorm -> ReLU -> Dropout(0.10) -> Linear(128,1)`). Built and ran the program, achieving $R^2 = 0.6242$ and Pearson correlation $R = 0.7901$ on the unseen test dataset.
+
+## Session 15 — Reinforcement Learning Matrix Gaussian Elimination (2026-07-10)
+
+### Prompt 1: Build a Reinforcement Learning Agent for Matrix Reduction
+**Keywords**: reinforcement learning, Q-learning, Deep Q-Network, Gaussian elimination, RREF, curriculum learning, fractions penalty
+**Summary**: Designed and built a reinforcement learning system to perform matrix Gaussian elimination with human-like heuristics (minimizing step count and avoiding fractions). Implemented a dynamic `GaussianEliminationEnv` and a `DQNAgent` using our C++20 deep learning library. Configured curriculum learning levels to scale scramble steps. Added standard Gauss-Jordan solver for comparison and a fully interactive console loop.
+

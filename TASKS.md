@@ -177,3 +177,16 @@
 - [ ] **8.5** Run a tiny language generation demo (GPT-2 style architecture)
 - [ ] **8.6** Git commit: `feat: Phase 8 complete — LLM inference & KV-caching`
 
+---
+
+## Phase 9: Matrix Gaussian Elimination RL Agent
+> **Goal**: Train a DQN agent to perform matrix reduction efficiently with integer shortcuts.
+
+- [x] **9.1** Implement `GaussianEliminationEnv` supporting arbitrary matrix dimensions
+- [x] **9.2** Implement `DQNAgent` utilizing our custom neural network library
+- [x] **9.3** Implement Q-learning curriculum training levels
+- [x] **9.4** Add standard Gauss-Jordan solver and step/fraction comparison
+- [x] **9.5** Implement interactive terminal loop for custom matrix input
+- [x] **9.6** Git commit: `feat: Phase 9 complete — Gaussian Elimination RL agent`
+
+
