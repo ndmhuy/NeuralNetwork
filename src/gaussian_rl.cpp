@@ -415,7 +415,7 @@ public:
     int actionDim;
 
     DQNAgent(int sDim, int aDim, int maxEpisodes)
-        : replayBuffer(5000), epsilon(1.0f), epsilonMin(0.05f), gamma(0.9f), stateDim(sDim), actionDim(aDim) {
+        : replayBuffer(5000), epsilon(1.0f), epsilonMin(0.05f), gamma(0.98f), stateDim(sDim), actionDim(aDim) {
         
         epsilonDecay = std::pow(0.05f, 1.0f / (maxEpisodes * 0.70f));
 
@@ -437,7 +437,7 @@ public:
         // Copy initial weights to target
         updateTargetWeights(*model, *targetModel);
 
-        optimizer = std::make_unique<nn::SGD>(0.02f); // LR = 0.02
+        optimizer = std::make_unique<nn::SGD>(0.01f, 0.9f); // LR = 0.01, Momentum = 0.9
     }
 
     int selectAction(const nn::Tensor& state, std::mt19937& rng) {
@@ -522,10 +522,6 @@ public:
         optimizer->step(params);
         optimizer->zeroGrad(params);
 
-        // Decay epsilon
-        if (epsilon > epsilonMin) {
-            epsilon *= epsilonDecay;
-        }
     }
 };
 
@@ -583,9 +579,15 @@ int main() {
         int scrambleSteps = curriculum[levelIdx];
         std::cout << "\n--- Curriculum Level " << levelIdx + 1 << " (Scramble steps: " << scrambleSteps << ") ---" << std::endl;
         
+        // Boost epsilon for the new curriculum level to allow fresh exploration
+        if (levelIdx > 0) {
+            agent.epsilon = std::max(agent.epsilon, 0.5f);
+        }
+
         std::vector<float> successHistory;
 
-        for (int ep = 0; ep < maxEpisodesPerLevel; ++ep) {
+        int epLimit = (levelIdx == (int)curriculum.size() - 1) ? 3500 : maxEpisodesPerLevel;
+        for (int ep = 0; ep < epLimit; ++ep) {
             if (g_stopRLTraining) break;
             
             env.reset(scrambleSteps, rng);
@@ -623,6 +625,11 @@ int main() {
                 updateTargetWeights(*agent.model, *agent.targetModel);
             }
 
+            // Decay epsilon (at end of each episode)
+            if (agent.epsilon > agent.epsilonMin) {
+                agent.epsilon *= agent.epsilonDecay;
+            }
+
             // Compute running success rate
             float successRate = 0.0f;
             for (float val : successHistory) successRate += val;
@@ -636,10 +643,10 @@ int main() {
                           << " | Buffer: " << agent.replayBuffer.size() << std::endl;
             }
 
-            // Level up if success rate > 90% (80% for level 3)
-            float threshold = (levelIdx == 2) ? 0.80f : 0.90f;
-            if (successHistory.size() >= 50 && successRate >= threshold) {
-                std::cout << ">> Level " << levelIdx + 1 << " Mastered early! (Solved rate reached " << successRate * 100.0f << "%)\n";
+            // Level up if success rate >= 90% (with at least 100 episodes for stability)
+            float threshold = 0.90f;
+            if (successHistory.size() >= 50 && successRate >= threshold && ep >= 100) {
+                std::cout << ">> Level " << levelIdx + 1 << " Mastered! (Solved rate reached " << successRate * 100.0f << "%)\n";
                 break;
             }
         }
