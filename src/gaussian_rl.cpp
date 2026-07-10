@@ -191,7 +191,7 @@ public:
     int steps;
     int maxSteps;
 
-    GaussianEliminationEnv(int rows, int cols) : R(rows), C(cols), steps(0), maxSteps(10) {
+    GaussianEliminationEnv(int rows, int cols) : R(rows), C(cols), steps(0), maxSteps(rows * 4) {
         generateActions();
     }
 
@@ -275,19 +275,32 @@ public:
         bool solved = isRREF(matrix);
         bool done = solved || (steps >= maxSteps) || exploded;
 
-        // Reward shaping
-        float reward = -1.0f; // step penalty
-        
+        // Reward shaping: always additive to ensure correct relative ordering
+        float reward = -2.0f; // step penalty
+
+        // Magnitude penalty: penalize large coefficients
+        float magnitude = 0.0f;
+        for (int r = 0; r < R; ++r) {
+            for (int col = 0; col < C; ++col) {
+                magnitude += std::abs(matrix[r][col]);
+            }
+        }
+        reward -= 0.10f * magnitude;
+
+        // Loop / no-op penalty
         if (isSameMatrix(prev, matrix)) {
-            reward = -2.0f; // penalty for no-ops / loop actions
-        } else if (exploded) {
-            reward = -10.0f; // explosion penalty
+            reward -= 5.0f;
+        }
+
+        // Fraction penalty
+        int fracs = countFractions(matrix);
+        reward -= 1.5f * fracs;
+
+        // Success / Explosion rewards
+        if (exploded) {
+            reward -= 15.0f;
         } else if (solved) {
-            reward = 100.0f; // success reward
-        } else {
-            // Fraction penalty
-            int fracs = countFractions(matrix);
-            reward += -0.5f * fracs;
+            reward += 30.0f;
         }
 
         return {reward, done};
@@ -401,28 +414,30 @@ public:
     int stateDim;
     int actionDim;
 
-    DQNAgent(int sDim, int aDim)
-        : replayBuffer(5000), epsilon(1.0f), epsilonDecay(0.998f), epsilonMin(0.05f), gamma(0.9f), stateDim(sDim), actionDim(aDim) {
+    DQNAgent(int sDim, int aDim, int maxEpisodes)
+        : replayBuffer(5000), epsilon(1.0f), epsilonMin(0.05f), gamma(0.9f), stateDim(sDim), actionDim(aDim) {
         
+        epsilonDecay = std::pow(0.05f, 1.0f / (maxEpisodes * 0.70f));
+
         // Build networks dynamically for arbitrary dimensions
         model = std::make_shared<nn::Sequential>();
-        model->add(std::make_unique<nn::Linear>(stateDim, 64));
+        model->add(std::make_unique<nn::Linear>(stateDim, 128));
         model->add(nn::Activation::ReLU());
-        model->add(std::make_unique<nn::Linear>(64, 64));
+        model->add(std::make_unique<nn::Linear>(128, 128));
         model->add(nn::Activation::ReLU());
-        model->add(std::make_unique<nn::Linear>(64, actionDim));
+        model->add(std::make_unique<nn::Linear>(128, actionDim));
 
         targetModel = std::make_shared<nn::Sequential>();
-        targetModel->add(std::make_unique<nn::Linear>(stateDim, 64));
+        targetModel->add(std::make_unique<nn::Linear>(stateDim, 128));
         targetModel->add(nn::Activation::ReLU());
-        targetModel->add(std::make_unique<nn::Linear>(64, 64));
+        targetModel->add(std::make_unique<nn::Linear>(128, 128));
         targetModel->add(nn::Activation::ReLU());
-        targetModel->add(std::make_unique<nn::Linear>(64, actionDim));
+        targetModel->add(std::make_unique<nn::Linear>(128, actionDim));
 
         // Copy initial weights to target
         updateTargetWeights(*model, *targetModel);
 
-        optimizer = std::make_unique<nn::SGD>(0.005f); // LR = 0.005
+        optimizer = std::make_unique<nn::SGD>(0.02f); // LR = 0.02
     }
 
     int selectAction(const nn::Tensor& state, std::mt19937& rng) {
@@ -549,17 +564,17 @@ int main() {
     std::cout << "State space size:  " << stateDim << std::endl;
     std::cout << "Action space size: " << actionDim << std::endl;
 
+    // Curriculum levels: scramble steps
+    std::vector<int> curriculum = {1, 2, 3};
+    int maxEpisodesPerLevel = 1800;
+    int batchSize = 32;
+    int targetUpdateFreq = 100;
+
     std::cout << "Initializing DQNAgent..." << std::endl;
-    DQNAgent agent(stateDim, actionDim);
+    DQNAgent agent(stateDim, actionDim, maxEpisodesPerLevel);
 
     std::random_device rd;
     std::mt19937 rng(rd());
-
-    // Curriculum levels: scramble steps
-    std::vector<int> curriculum = {1, 2, 3};
-    int maxEpisodesPerLevel = 600;
-    int batchSize = 32;
-    int targetUpdateFreq = 40;
 
     std::cout << "\nStarting Curriculum Training (Press Ctrl+C to skip/finish early)..." << std::endl;
 
@@ -675,39 +690,117 @@ int main() {
 
         std::vector<StepRecord> rlSteps;
         std::vector<std::vector<float>> current = testMatrix;
+        std::vector<std::vector<std::vector<float>>> history = {testMatrix};
+
         for (int step = 0; step < 12; ++step) {
             if (isRREF(current)) break;
             
             nn::Tensor sTensor = getStateTensor(current);
-            int actIdx = agent.selectAction(sTensor, rng);
-            Action act = env.actions[actIdx];
+            nn::Tensor qValues;
+            {
+                nn::NoGrad guard;
+                qValues = agent.model->forward(sTensor);
+            }
 
+            // Get actions sorted by Q-value descending
+            std::vector<std::pair<float, int>> qActions;
+            for (int a = 0; a < actionDim; ++a) {
+                qActions.push_back({qValues({0, a}), a});
+            }
+            std::sort(qActions.rbegin(), qActions.rend());
+
+            // Find the first action that doesn't lead to a loop
+            int bestAct = -1;
+            std::vector<std::vector<float>> bestNext;
             std::string opName = "";
-            if (act.type == Action::SWAP) {
-                std::swap(current[act.r1], current[act.r2]);
-                opName = "Swap R" + std::to_string(act.r1) + " and R" + std::to_string(act.r2);
-            } else if (act.type == Action::ADD_MULTIPLE) {
-                for (int col = 0; col < C; ++col) {
-                    current[act.r1][col] += act.coeff * current[act.r2][col];
-                }
-                opName = "R" + std::to_string(act.r1) + " = R" + std::to_string(act.r1);
-                if (act.coeff > 0) {
-                    opName += " + " + std::to_string((int)act.coeff) + " * R" + std::to_string(act.r2);
-                } else {
-                    opName += " - " + std::to_string((int)(-act.coeff)) + " * R" + std::to_string(act.r2);
-                }
-            } else if (act.type == Action::DIVIDE) {
-                float pivot = getPivotValue(current[act.r1]);
-                if (std::abs(pivot) > 1e-4f && std::abs(pivot - 1.0f) > 1e-4f) {
+
+            for (const auto& qAct : qActions) {
+                int actIdx = qAct.second;
+                Action act = env.actions[actIdx];
+                std::vector<std::vector<float>> next = current;
+
+                if (act.type == Action::SWAP) {
+                    std::swap(next[act.r1], next[act.r2]);
+                } else if (act.type == Action::ADD_MULTIPLE) {
                     for (int col = 0; col < C; ++col) {
-                        current[act.r1][col] /= pivot;
+                        next[act.r1][col] += act.coeff * next[act.r2][col];
                     }
-                    opName = "Divide R" + std::to_string(act.r1) + " by pivot (" + std::to_string(pivot) + ")";
-                } else {
-                    opName = "Divide R" + std::to_string(act.r1) + " (no-op)";
+                } else if (act.type == Action::DIVIDE) {
+                    float pivot = getPivotValue(next[act.r1]);
+                    if (std::abs(pivot) > 1e-4f && std::abs(pivot - 1.0f) > 1e-4f) {
+                        for (int col = 0; col < C; ++col) {
+                            next[act.r1][col] /= pivot;
+                        }
+                    }
+                }
+
+                // Check if this next state is in history
+                bool inHistory = false;
+                for (const auto& histState : history) {
+                    if (isSameMatrix(histState, next)) {
+                        inHistory = true;
+                        break;
+                    }
+                }
+
+                if (!inHistory) {
+                    bestAct = actIdx;
+                    bestNext = next;
+                    // Format operation name
+                    if (act.type == Action::SWAP) {
+                        opName = "Swap R" + std::to_string(act.r1) + " and R" + std::to_string(act.r2);
+                    } else if (act.type == Action::ADD_MULTIPLE) {
+                        opName = "R" + std::to_string(act.r1) + " = R" + std::to_string(act.r1);
+                        if (act.coeff > 0) {
+                            opName += " + " + std::to_string((int)act.coeff) + " * R" + std::to_string(act.r2);
+                        } else {
+                            opName += " - " + std::to_string((int)(-act.coeff)) + " * R" + std::to_string(act.r2);
+                        }
+                    } else if (act.type == Action::DIVIDE) {
+                        float pivot = getPivotValue(current[act.r1]);
+                        if (std::abs(pivot) > 1e-4f && std::abs(pivot - 1.0f) > 1e-4f) {
+                            opName = "Divide R" + std::to_string(act.r1) + " by pivot (" + std::to_string(pivot) + ")";
+                        } else {
+                            opName = "Divide R" + std::to_string(act.r1) + " (no-op)";
+                        }
+                    }
+                    break;
                 }
             }
 
+            // Fallback if all actions lead to a loop (should be rare)
+            if (bestAct == -1) {
+                bestAct = qActions[0].second;
+                Action act = env.actions[bestAct];
+                bestNext = current;
+                if (act.type == Action::SWAP) {
+                    std::swap(bestNext[act.r1], bestNext[act.r2]);
+                    opName = "Swap R" + std::to_string(act.r1) + " and R" + std::to_string(act.r2);
+                } else if (act.type == Action::ADD_MULTIPLE) {
+                    for (int col = 0; col < C; ++col) {
+                        bestNext[act.r1][col] += act.coeff * bestNext[act.r2][col];
+                    }
+                    opName = "R" + std::to_string(act.r1) + " = R" + std::to_string(act.r1);
+                    if (act.coeff > 0) {
+                        opName += " + " + std::to_string((int)act.coeff) + " * R" + std::to_string(act.r2);
+                    } else {
+                        opName += " - " + std::to_string((int)(-act.coeff)) + " * R" + std::to_string(act.r2);
+                    }
+                } else if (act.type == Action::DIVIDE) {
+                    float pivot = getPivotValue(current[act.r1]);
+                    if (std::abs(pivot) > 1e-4f && std::abs(pivot - 1.0f) > 1e-4f) {
+                        for (int col = 0; col < C; ++col) {
+                            bestNext[act.r1][col] /= pivot;
+                        }
+                        opName = "Divide R" + std::to_string(act.r1) + " by pivot (" + std::to_string(pivot) + ")";
+                    } else {
+                        opName = "Divide R" + std::to_string(act.r1) + " (no-op)";
+                    }
+                }
+            }
+
+            current = bestNext;
+            history.push_back(current);
             rlSteps.push_back({opName, current});
 
             // Prevent infinite stuck loops
