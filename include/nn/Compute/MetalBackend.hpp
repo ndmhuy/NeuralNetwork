@@ -40,6 +40,44 @@ class MetalBackend : public Backend {
     void softmaxBackward(std::span<const float> in, std::span<const float> gradOut, std::span<float> gradIn,
                          int numClasses) override;
 
+    // Transposed matmul
+    void matmulTransA(std::span<const float> A, std::span<const float> B,
+                      std::span<float> C, int M, int K, int N) override;
+    void matmulTransB(std::span<const float> A, std::span<const float> B,
+                      std::span<float> C, int M, int K, int N) override;
+
+    // Loss functions
+    void mseLoss(std::span<const float> pred, std::span<const float> target,
+                 float& loss, int N) override;
+    void mseLossGrad(std::span<const float> pred, std::span<const float> target,
+                     std::span<float> grad, int N) override;
+    void crossEntropyLoss(std::span<const float> pred, std::span<const float> target,
+                          float& loss, int batchSize) override;
+    void crossEntropyLossGrad(std::span<const float> pred, std::span<const float> target,
+                              std::span<float> grad, int batchSize) override;
+
+    // BatchNorm fused
+    void batchNormForward(std::span<const float> in, std::span<float> out,
+                          std::span<float> mean, std::span<float> var,
+                          std::span<float> xHat, std::span<float> stdInv,
+                          std::span<const float> gamma, std::span<const float> beta,
+                          std::span<float> runMean, std::span<float> runVar,
+                          int batch, int features, float eps, float momentum,
+                          bool training) override;
+    void batchNormBackward(std::span<const float> gradOut, std::span<const float> xHat,
+                           std::span<const float> gamma, std::span<const float> stdInv,
+                           std::span<float> gradIn, std::span<float> dGamma,
+                           std::span<float> dBeta, int batch, int features,
+                           bool training, std::span<const float> runVar, float eps) override;
+
+    // Optimizer kernels
+    void sgdStep(std::span<float> param, std::span<const float> grad,
+                 std::span<float> velocity, float lr, float momentum) override;
+    void adamStep(std::span<float> param, std::span<const float> grad,
+                  std::span<float> m, std::span<float> v,
+                  float lr, float b1, float b2, float eps,
+                  float bc1, float bc2, int N) override;
+
     std::string name() const override { return "MetalBackend"; }
 
    private:

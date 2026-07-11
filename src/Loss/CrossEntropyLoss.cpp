@@ -1,5 +1,5 @@
 #include "nn/Loss/CrossEntropyLoss.hpp"
-#include <cmath>
+#include "nn/Core/Device.hpp"
 
 namespace nn {
 
@@ -7,17 +7,13 @@ Tensor CrossEntropyLoss::compute(const Tensor& input, const Tensor& target) {
     int batchSize = input.shape()[0];
     Tensor lossVal({1});
 
-    float sum = 0.0f;
-    const float* inPtr = input.rawData();
-    const float* tgtPtr = target.rawData();
-    const float eps = 1e-7f;
-
-    for (int i = 0; i < input.size(); ++i) {
-        if (tgtPtr[i] > 0.5f) {
-            sum -= std::log(inPtr[i] + eps);
-        }
-    }
-    lossVal.flat(0) = sum / static_cast<float>(batchSize);
+    float val = 0.0f;
+    Device::activeBackend()->crossEntropyLoss(
+        std::span<const float>(input.rawData(), input.size()),
+        std::span<const float>(target.rawData(), target.size()),
+        val, batchSize
+    );
+    lossVal.flat(0) = val;
 
     return lossVal;
 }
@@ -26,14 +22,12 @@ Tensor CrossEntropyLoss::gradient(const Tensor& input, const Tensor& target) {
     int batchSize = input.shape()[0];
     Tensor gradInput(input.shape());
 
-    const float* inPtr = input.rawData();
-    const float* tgtPtr = target.rawData();
-    float* gradPtr = gradInput.rawData();
-    const float eps = 1e-7f;
-
-    for (int i = 0; i < input.size(); ++i) {
-        gradPtr[i] = -tgtPtr[i] / ((inPtr[i] + eps) * static_cast<float>(batchSize));
-    }
+    Device::activeBackend()->crossEntropyLossGrad(
+        std::span<const float>(input.rawData(), input.size()),
+        std::span<const float>(target.rawData(), target.size()),
+        std::span<float>(gradInput.rawData(), gradInput.size()),
+        batchSize
+    );
 
     return gradInput;
 }

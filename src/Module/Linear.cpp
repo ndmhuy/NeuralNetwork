@@ -109,9 +109,14 @@ Tensor Linear::backward(const Tensor& gradOutput) {
     int outSize = gradOutput.shape()[1];
 
     // dL/dW = X^T * dL/dY
-    Matrix inputM = Matrix::fromTensor(lastInput_);
-    Tensor inputT = inputM.transpose().contiguous();
-    Tensor dW = matmul(inputT, gradOutput);
+    Tensor dW({inSize, outSize});
+    Device::activeBackend()->matmulTransA(
+        std::span<const float>(lastInput_.rawData(), lastInput_.size()),
+        std::span<const float>(gradOutput.rawData(), gradOutput.size()),
+        std::span<float>(dW.rawData(), dW.size()),
+        inSize, batch, outSize
+    );
+
     if (!weights_.grad()) {
         weights_.setGrad(std::make_shared<Tensor>(dW));
     } else {
@@ -133,9 +138,13 @@ Tensor Linear::backward(const Tensor& gradOutput) {
     }
 
     // dL/dX = dL/dY * W^T  [batch x outSize] * [outSize x inSize] = [batch x inSize]
-    Matrix weightsM = Matrix::fromTensor(weights_);
-    Tensor weightsT = weightsM.transpose().contiguous();
-    Tensor gradInput = matmul(gradOutput, weightsT);
+    Tensor gradInput({batch, inSize});
+    Device::activeBackend()->matmulTransB(
+        std::span<const float>(gradOutput.rawData(), gradOutput.size()),
+        std::span<const float>(weights_.rawData(), weights_.size()),
+        std::span<float>(gradInput.rawData(), gradInput.size()),
+        batch, outSize, inSize
+    );
 
     return gradInput;
 }

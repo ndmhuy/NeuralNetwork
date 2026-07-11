@@ -4,6 +4,7 @@
 #include <vector>
 #include <random>
 #include <algorithm>
+#include <span>
 
 namespace nn {
 
@@ -23,7 +24,7 @@ public:
 
     // Get a batch of samples by batch index
     // Returns samples[batchIndex * batchSize_ .. (batchIndex+1) * batchSize_)
-    std::vector<DataSample> getBatch(int batchIndex) const;
+    std::span<const DataSample> getBatch(int batchIndex) const;
 
     // Number of complete batches (drops incomplete last batch)
     int numBatches() const;
@@ -39,7 +40,7 @@ public:
     public:
         Iterator(const DataLoader* loader, int batchIndex) : loader_(loader), batchIndex_(batchIndex) {}
 
-        std::vector<DataSample> operator*() const {
+        std::span<const DataSample> operator*() const {
             return loader_->getBatch(batchIndex_);
         }
 

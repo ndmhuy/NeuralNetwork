@@ -1,6 +1,7 @@
 #include "nn/Module/BatchNorm.hpp"
 #include "nn/Autograd/ModuleBackward.hpp"
 #include "nn/Autograd/NoGrad.hpp"
+#include "nn/Core/Device.hpp"
 #include <cmath>
 #include <stdexcept>
 
@@ -40,96 +41,32 @@ Tensor BatchNorm::forward(const Tensor& input) {
     }
 
     Tensor output(input.shape());
-    float* outPtr = output.rawData();
-    const float* inPtr = input.rawData();
-    const float* gammaPtr = gamma_.rawData();
-    const float* betaPtr = beta_.rawData();
 
     if (training_) {
-        // 1. Compute batch mean: shape [1, features]
         mean_ = Tensor({1, features});
-        float* meanPtr = mean_.rawData();
-        mean_.fill(0.0f);
-        for (int i = 0; i < batchSize; ++i) {
-            for (int j = 0; j < features; ++j) {
-                meanPtr[j] += inPtr[i * features + j];
-            }
-        }
-        for (int j = 0; j < features; ++j) {
-            meanPtr[j] /= static_cast<float>(batchSize);
-        }
-
-        // 2. Compute batch variance: shape [1, features]
         var_ = Tensor({1, features});
-        float* varPtr = var_.rawData();
-        var_.fill(0.0f);
-        for (int i = 0; i < batchSize; ++i) {
-            for (int j = 0; j < features; ++j) {
-                float diff = inPtr[i * features + j] - meanPtr[j];
-                varPtr[j] += diff * diff;
-            }
-        }
-        for (int j = 0; j < features; ++j) {
-            varPtr[j] /= static_cast<float>(batchSize);
-        }
-
-        // 3. Compute stdInv: shape [1, features]
         stdInv_ = Tensor({1, features});
-        float* stdInvPtr = stdInv_.rawData();
-        for (int j = 0; j < features; ++j) {
-            stdInvPtr[j] = 1.0f / std::sqrt(varPtr[j] + eps_);
-        }
-
-        // 4. Compute xHat: shape [batchSize, features]
         xHat_ = Tensor(input.shape());
-        float* xHatPtr = xHat_.rawData();
-        for (int i = 0; i < batchSize; ++i) {
-            for (int j = 0; j < features; ++j) {
-                xHatPtr[i * features + j] = (inPtr[i * features + j] - meanPtr[j]) * stdInvPtr[j];
-            }
-        }
-
-        // 5. Update running stats
-        float* runMeanPtr = runningMean_.rawData();
-        float* runVarPtr = runningVar_.rawData();
-        for (int j = 0; j < features; ++j) {
-            runMeanPtr[j] = (1.0f - momentum_) * runMeanPtr[j] + momentum_ * meanPtr[j];
-            runVarPtr[j] = (1.0f - momentum_) * runVarPtr[j] + momentum_ * varPtr[j];
-        }
-
-        // 6. Output = gamma * xHat + beta
-        for (int i = 0; i < batchSize; ++i) {
-            for (int j = 0; j < features; ++j) {
-                outPtr[i * features + j] = gammaPtr[j] * xHatPtr[i * features + j] + betaPtr[j];
-            }
-        }
-    } else {
-        // Evaluation Mode: use running Mean and Variance
-        const float* runMeanPtr = runningMean_.rawData();
-        const float* runVarPtr = runningVar_.rawData();
-
-        std::vector<float> stdInvVal(features);
-        for (int j = 0; j < features; ++j) {
-            stdInvVal[j] = 1.0f / std::sqrt(runVarPtr[j] + eps_);
-        }
-
-        if (GradMode::is_enabled()) {
-            xHat_ = Tensor(input.shape());
-            float* xHatPtr = xHat_.rawData();
-            for (int i = 0; i < batchSize; ++i) {
-                for (int j = 0; j < features; ++j) {
-                    xHatPtr[i * features + j] = (inPtr[i * features + j] - runMeanPtr[j]) * stdInvVal[j];
-                }
-            }
-        }
-
-        for (int i = 0; i < batchSize; ++i) {
-            for (int j = 0; j < features; ++j) {
-                float normX = (inPtr[i * features + j] - runMeanPtr[j]) * stdInvVal[j];
-                outPtr[i * features + j] = gammaPtr[j] * normX + betaPtr[j];
-            }
-        }
+    } else if (GradMode::is_enabled()) {
+        xHat_ = Tensor(input.shape());
     }
+
+    std::span<const float> inSpan(input.rawData(), input.size());
+    std::span<float> outSpan(output.rawData(), output.size());
+    std::span<float> meanSpan(mean_.rawData(), mean_.size());
+    std::span<float> varSpan(var_.rawData(), var_.size());
+    std::span<float> xHatSpan(xHat_.rawData(), xHat_.size());
+    std::span<float> stdInvSpan(stdInv_.rawData(), stdInv_.size());
+    std::span<const float> gammaSpan(gamma_.rawData(), gamma_.size());
+    std::span<const float> betaSpan(beta_.rawData(), beta_.size());
+    std::span<float> runMeanSpan(runningMean_.rawData(), runningMean_.size());
+    std::span<float> runVarSpan(runningVar_.rawData(), runningVar_.size());
+
+    Device::activeBackend()->batchNormForward(
+        inSpan, outSpan, meanSpan, varSpan, xHatSpan, stdInvSpan,
+        gammaSpan, betaSpan, runMeanSpan, runVarSpan,
+        batchSize, features, eps_, momentum_, training_
+    );
 
     if (GradMode::is_enabled()) {
         output.setRequiresGrad(true);
@@ -146,28 +83,24 @@ Tensor BatchNorm::backward(const Tensor& gradOutput) {
     int batchSize = gradOutput.shape()[0];
     int features = gradOutput.shape()[1];
 
-    const float* goPtr = gradOutput.rawData();
-    const float* xHatPtr = xHat_.rawData();
-
-    // 1. dGamma = sum(go * xHat)
     Tensor dGamma({1, features});
-    float* dgPtr = dGamma.rawData();
-    dGamma.fill(0.0f);
-    for (int i = 0; i < batchSize; ++i) {
-        for (int j = 0; j < features; ++j) {
-            dgPtr[j] += goPtr[i * features + j] * xHatPtr[i * features + j];
-        }
-    }
-
-    // 2. dBeta = sum(go)
     Tensor dBeta({1, features});
-    float* dbPtr = dBeta.rawData();
-    dBeta.fill(0.0f);
-    for (int i = 0; i < batchSize; ++i) {
-        for (int j = 0; j < features; ++j) {
-            dbPtr[j] += goPtr[i * features + j];
-        }
-    }
+    Tensor gradInput(gradOutput.shape());
+
+    std::span<const float> goSpan(gradOutput.rawData(), gradOutput.size());
+    std::span<const float> xHatSpan(xHat_.rawData(), xHat_.size());
+    std::span<const float> gammaSpan(gamma_.rawData(), gamma_.size());
+    std::span<const float> stdInvSpan(stdInv_.rawData(), stdInv_.size());
+    std::span<float> giSpan(gradInput.rawData(), gradInput.size());
+    std::span<float> dgSpan(dGamma.rawData(), dGamma.size());
+    std::span<float> dbSpan(dBeta.rawData(), dBeta.size());
+    std::span<const float> runVarSpan(runningVar_.rawData(), runningVar_.size());
+
+    Device::activeBackend()->batchNormBackward(
+        goSpan, xHatSpan, gammaSpan, stdInvSpan,
+        giSpan, dgSpan, dbSpan,
+        batchSize, features, training_, runVarSpan, eps_
+    );
 
     // Accumulate parameter gradients
     if (!gamma_.grad()) {
@@ -179,34 +112,6 @@ Tensor BatchNorm::backward(const Tensor& gradOutput) {
         beta_.setGrad(std::make_shared<Tensor>(dBeta));
     } else {
         *beta_.grad() += dBeta;
-    }
-
-    Tensor gradInput(gradOutput.shape());
-    float* dxPtr = gradInput.rawData();
-    const float* gammaPtr = gamma_.rawData();
-
-    if (training_) {
-        // Training Mode Backward
-        const float* stdInvPtr = stdInv_.rawData();
-        float invB = 1.0f / static_cast<float>(batchSize);
-
-        for (int i = 0; i < batchSize; ++i) {
-            for (int j = 0; j < features; ++j) {
-                float term1 = static_cast<float>(batchSize) * goPtr[i * features + j];
-                float term2 = dbPtr[j];
-                float term3 = xHatPtr[i * features + j] * dgPtr[j];
-                dxPtr[i * features + j] = gammaPtr[j] * stdInvPtr[j] * invB * (term1 - term2 - term3);
-            }
-        }
-    } else {
-        // Evaluation Mode Backward
-        const float* runVarPtr = runningVar_.rawData();
-        for (int i = 0; i < batchSize; ++i) {
-            for (int j = 0; j < features; ++j) {
-                float stdInvVal = 1.0f / std::sqrt(runVarPtr[j] + eps_);
-                dxPtr[i * features + j] = goPtr[i * features + j] * gammaPtr[j] * stdInvVal;
-            }
-        }
     }
 
     return gradInput;

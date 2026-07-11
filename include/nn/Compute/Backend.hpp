@@ -42,6 +42,47 @@ public:
     virtual void softmaxBackward(std::span<const float> in, std::span<const float> gradOut, std::span<float> gradIn, int numClasses) = 0;
 
     virtual std::string name() const = 0;
+
+    // ── Transposed matmul variants ──
+    // Avoids materializing .contiguous() copies in Linear::backward.
+    // matmulTransA: C = A^T * B  — A is [K x M], B is [K x N], C is [M x N]
+    // matmulTransB: C = A * B^T  — A is [M x K], B is [N x K], C is [M x N]
+    virtual void matmulTransA(std::span<const float> A, std::span<const float> B,
+                              std::span<float> C, int M, int K, int N) = 0;
+    virtual void matmulTransB(std::span<const float> A, std::span<const float> B,
+                              std::span<float> C, int M, int K, int N) = 0;
+
+    // ── Loss functions ──
+    virtual void mseLoss(std::span<const float> pred, std::span<const float> target,
+                         float& loss, int N) = 0;
+    virtual void mseLossGrad(std::span<const float> pred, std::span<const float> target,
+                             std::span<float> grad, int N) = 0;
+    virtual void crossEntropyLoss(std::span<const float> pred, std::span<const float> target,
+                                  float& loss, int batchSize) = 0;
+    virtual void crossEntropyLossGrad(std::span<const float> pred, std::span<const float> target,
+                                      std::span<float> grad, int batchSize) = 0;
+
+    // ── BatchNorm (fused 2-pass) ──
+    virtual void batchNormForward(std::span<const float> in, std::span<float> out,
+                                  std::span<float> mean, std::span<float> var,
+                                  std::span<float> xHat, std::span<float> stdInv,
+                                  std::span<const float> gamma, std::span<const float> beta,
+                                  std::span<float> runMean, std::span<float> runVar,
+                                  int batch, int features, float eps, float momentum,
+                                  bool training) = 0;
+    virtual void batchNormBackward(std::span<const float> gradOut, std::span<const float> xHat,
+                                   std::span<const float> gamma, std::span<const float> stdInv,
+                                   std::span<float> gradIn, std::span<float> dGamma,
+                                   std::span<float> dBeta, int batch, int features,
+                                   bool training, std::span<const float> runVar, float eps) = 0;
+
+    // ── Optimizer kernels (single dispatch point for GPU) ──
+    virtual void sgdStep(std::span<float> param, std::span<const float> grad,
+                         std::span<float> velocity, float lr, float momentum) = 0;
+    virtual void adamStep(std::span<float> param, std::span<const float> grad,
+                          std::span<float> m, std::span<float> v,
+                          float lr, float b1, float b2, float eps,
+                          float bc1, float bc2, int N) = 0;
 };
 
 } // namespace nn

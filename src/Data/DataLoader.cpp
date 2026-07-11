@@ -19,13 +19,13 @@ void DataLoader::shuffle() {
 // Returns a vector of DataSamples for the given batch index.
 // Matches the C# DatasetLoader[index] pattern but operates on batches.
 
-std::vector<DataSample> DataLoader::getBatch(int batchIndex) const {
+std::span<const DataSample> DataLoader::getBatch(int batchIndex) const {
     int start = batchIndex * batchSize_;
     int end = std::min(start + batchSize_, static_cast<int>(samples_.size()));
     if (start >= static_cast<int>(samples_.size())) {
         throw std::out_of_range("DataLoader::getBatch: batch index out of range");
     }
-    return std::vector<DataSample>(samples_.begin() + start, samples_.begin() + end);
+    return std::span<const DataSample>(samples_.data() + start, end - start);
 }
 
 // ── Batch count ──

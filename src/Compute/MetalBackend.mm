@@ -238,4 +238,64 @@ void MetalBackend::softmaxBackward(std::span<const float> in, std::span<const fl
     CPUBackend::instance().softmaxBackward(in, gradOut, gradIn, numClasses);
 }
 
+void MetalBackend::matmulTransA(std::span<const float> A, std::span<const float> B,
+                                std::span<float> C, int M, int K, int N) {
+    CPUBackend::instance().matmulTransA(A, B, C, M, K, N);
+}
+
+void MetalBackend::matmulTransB(std::span<const float> A, std::span<const float> B,
+                                std::span<float> C, int M, int K, int N) {
+    CPUBackend::instance().matmulTransB(A, B, C, M, K, N);
+}
+
+void MetalBackend::mseLoss(std::span<const float> pred, std::span<const float> target,
+                           float& loss, int N) {
+    CPUBackend::instance().mseLoss(pred, target, loss, N);
+}
+
+void MetalBackend::mseLossGrad(std::span<const float> pred, std::span<const float> target,
+                               std::span<float> grad, int N) {
+    CPUBackend::instance().mseLossGrad(pred, target, grad, N);
+}
+
+void MetalBackend::crossEntropyLoss(std::span<const float> pred, std::span<const float> target,
+                                    float& loss, int batchSize) {
+    CPUBackend::instance().crossEntropyLoss(pred, target, loss, batchSize);
+}
+
+void MetalBackend::crossEntropyLossGrad(std::span<const float> pred, std::span<const float> target,
+                                        std::span<float> grad, int batchSize) {
+    CPUBackend::instance().crossEntropyLossGrad(pred, target, grad, batchSize);
+}
+
+void MetalBackend::batchNormForward(std::span<const float> in, std::span<float> out,
+                                    std::span<float> mean, std::span<float> var,
+                                    std::span<float> xHat, std::span<float> stdInv,
+                                    std::span<const float> gamma, std::span<const float> beta,
+                                    std::span<float> runMean, std::span<float> runVar,
+                                    int batch, int features, float eps, float momentum,
+                                    bool training) {
+    CPUBackend::instance().batchNormForward(in, out, mean, var, xHat, stdInv, gamma, beta, runMean, runVar, batch, features, eps, momentum, training);
+}
+
+void MetalBackend::batchNormBackward(std::span<const float> gradOut, std::span<const float> xHat,
+                                     std::span<const float> gamma, std::span<const float> stdInv,
+                                     std::span<float> gradIn, std::span<float> dGamma,
+                                     std::span<float> dBeta, int batch, int features,
+                                     bool training, std::span<const float> runVar, float eps) {
+    CPUBackend::instance().batchNormBackward(gradOut, xHat, gamma, stdInv, gradIn, dGamma, dBeta, batch, features, training, runVar, eps);
+}
+
+void MetalBackend::sgdStep(std::span<float> param, std::span<const float> grad,
+                           std::span<float> velocity, float lr, float momentum) {
+    CPUBackend::instance().sgdStep(param, grad, velocity, lr, momentum);
+}
+
+void MetalBackend::adamStep(std::span<float> param, std::span<const float> grad,
+                            std::span<float> m, std::span<float> v,
+                            float lr, float b1, float b2, float eps,
+                            float bc1, float bc2, int N) {
+    CPUBackend::instance().adamStep(param, grad, m, v, lr, b1, b2, eps, bc1, bc2, N);
+}
+
 } // namespace nn
