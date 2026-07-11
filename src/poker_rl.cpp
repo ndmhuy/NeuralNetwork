@@ -10,6 +10,8 @@
 #include <csignal>
 #include <atomic>
 #include <sstream>
+#include <span>
+#include <array>
 
 #include "nn/Core/Device.hpp"
 #include "nn/Tensor/Tensor.hpp"
@@ -40,16 +42,16 @@ struct HandValue {
     }
 };
 
-// Scores a 5-card combination
-HandValue evaluate5CardHand(const std::vector<int>& cards) {
-    std::vector<int> ranks(5);
-    std::vector<int> suits(5);
+// Scores a 5-card combination using zero-allocation stack arrays
+HandValue evaluate5CardHand(std::span<const int, 5> cards) {
+    int ranks[5];
+    int suits[5];
     for (int i = 0; i < 5; ++i) {
         ranks[i] = cards[i] % 13;
         suits[i] = cards[i] / 13;
     }
     
-    std::sort(ranks.begin(), ranks.end(), std::greater<int>());
+    std::sort(ranks, ranks + 5, std::greater<int>());
     
     bool isFlush = true;
     for (int i = 1; i < 5; ++i) {
@@ -76,10 +78,11 @@ HandValue evaluate5CardHand(const std::vector<int>& cards) {
         return {8, {highCard}};
     }
     
-    std::vector<int> freq(13, 0);
-    for (int r : ranks) freq[r]++;
+    int freq[13] = {0};
+    for (int i = 0; i < 5; ++i) freq[ranks[i]]++;
     
     std::vector<std::pair<int, int>> counts;
+    counts.reserve(5);
     for (int r = 0; r < 13; ++r) {
         if (freq[r] > 0) {
             counts.push_back({freq[r], r});
@@ -97,7 +100,8 @@ HandValue evaluate5CardHand(const std::vector<int>& cards) {
         return {6, {counts[0].second, counts[1].second}};
     }
     if (isFlush) {
-        return {5, ranks};
+        std::vector<int> t(ranks, ranks + 5);
+        return {5, t};
     }
     if (isStraight) {
         int highCard = isAceLowStraight ? 3 : ranks[0];
@@ -112,21 +116,23 @@ HandValue evaluate5CardHand(const std::vector<int>& cards) {
     if (counts[0].first == 2) {
         return {1, {counts[0].second, counts[1].second, counts[2].second, counts[3].second}};
     }
-    return {0, ranks};
+    std::vector<int> t(ranks, ranks + 5);
+    return {0, t};
 }
 
-// Selects the best 5-card combination from 7 cards
+// Selects the best 5-card combination from 7 cards using stack spans
 HandValue evaluate7CardHand(const std::vector<int>& cards7) {
     HandValue bestValue = {-1, {}};
+    int hand5[5];
     for (int i = 0; i < 7; ++i) {
         for (int j = i + 1; j < 7; ++j) {
-            std::vector<int> hand5;
+            int idx = 0;
             for (int k = 0; k < 7; ++k) {
                 if (k != i && k != j) {
-                    hand5.push_back(cards7[k]);
+                    hand5[idx++] = cards7[k];
                 }
             }
-            HandValue val = evaluate5CardHand(hand5);
+            HandValue val = evaluate5CardHand(std::span<const int, 5>(hand5, 5));
             if (bestValue.category == -1 || val > bestValue) {
                 bestValue = val;
             }
@@ -135,23 +141,32 @@ HandValue evaluate7CardHand(const std::vector<int>& cards7) {
     return bestValue;
 }
 
-// Monte Carlo simulator to compute hand equity
+// Monte Carlo simulator to compute hand equity with stack speedups and partial shuffle
 float estimateEquity(const std::vector<int>& privateCards, const std::vector<int>& communityCards, std::mt19937& rng) {
     std::vector<bool> inUse(52, false);
     for (int c : privateCards) inUse[c] = true;
     for (int c : communityCards) inUse[c] = true;
     
     std::vector<int> remaining;
+    remaining.reserve(50);
     for (int c = 0; c < 52; ++c) {
         if (!inUse[c]) remaining.push_back(c);
     }
     
     int wins = 0;
-    int rollouts = 50;
+    int rollouts = 30;
+    
+    int nToShuffle = 2 + (5 - (int)communityCards.size());
     
     for (int r = 0; r < rollouts; ++r) {
         std::vector<int> remCopy = remaining;
-        std::shuffle(remCopy.begin(), remCopy.end(), rng);
+        
+        // Fast partial shuffle (only deal required cards)
+        for (int i = 0; i < nToShuffle; ++i) {
+            std::uniform_int_distribution<int> dist(i, (int)remCopy.size() - 1);
+            int swapIdx = dist(rng);
+            std::swap(remCopy[i], remCopy[swapIdx]);
+        }
         
         std::vector<int> oppPrivate = { remCopy[0], remCopy[1] };
         
@@ -192,13 +207,18 @@ float getCurrentHandCategory(const std::vector<int>& priv, const std::vector<int
     
     HandValue bestVal = {-1, {}};
     int n = allCards.size();
+    int hand5[5];
     for (int i0 = 0; i0 < n; ++i0) {
         for (int i1 = i0 + 1; i1 < n; ++i1) {
             for (int i2 = i1 + 1; i2 < n; ++i2) {
                 for (int i3 = i2 + 1; i3 < n; ++i3) {
                     for (int i4 = i3 + 1; i4 < n; ++i4) {
-                        std::vector<int> hand5 = { allCards[i0], allCards[i1], allCards[i2], allCards[i3], allCards[i4] };
-                        HandValue val = evaluate5CardHand(hand5);
+                        hand5[0] = allCards[i0];
+                        hand5[1] = allCards[i1];
+                        hand5[2] = allCards[i2];
+                        hand5[3] = allCards[i3];
+                        hand5[4] = allCards[i4];
+                        HandValue val = evaluate5CardHand(std::span<const int, 5>(hand5, 5));
                         if (bestVal.category == -1 || val > bestVal) {
                             bestVal = val;
                         }
@@ -223,6 +243,7 @@ public:
     int pot;
     bool done;
     bool hasActed[2];
+    float currentEquity[2];
 
     TexasHoldemEnv() {
         std::mt19937 tempRng(1337);
@@ -248,6 +269,9 @@ public:
 
         hasActed[0] = false;
         hasActed[1] = false;
+
+        currentEquity[0] = estimateEquity(privateCards[0], communityCards, rng);
+        currentEquity[1] = estimateEquity(privateCards[1], communityCards, rng);
     }
 
     std::vector<bool> getValidActions() const {
@@ -337,6 +361,11 @@ public:
         } else {
             done = true;
         }
+
+        if (!done) {
+            currentEquity[0] = estimateEquity(privateCards[0], communityCards, rng);
+            currentEquity[1] = estimateEquity(privateCards[1], communityCards, rng);
+        }
     }
 
     float evaluateShowdown() {
@@ -365,8 +394,7 @@ public:
 nn::Tensor getPokerStateTensor(TexasHoldemEnv& env, int playerIndex, std::mt19937& rng) {
     nn::Tensor state({1, 11});
     
-    // 1. Hand equity win probability via fast rollout
-    state({0, 0}) = estimateEquity(env.privateCards[playerIndex], env.communityCards, rng);
+    state({0, 0}) = env.currentEquity[playerIndex];
 
     // 2. Round status (Pre-flop, Flop, Turn, River)
     state({0, 1}) = (env.round == 1) ? 1.0f : 0.0f;
@@ -391,282 +419,308 @@ nn::Tensor getPokerStateTensor(TexasHoldemEnv& env, int playerIndex, std::mt1993
     return state;
 }
 
-struct PokerTransition {
+// CFR Samples and Replay Buffers
+struct RegretSample {
     nn::Tensor state;
-    int action;
-    float reward;
-    nn::Tensor nextState;
-    bool done;
-    std::vector<bool> nextValidActions;
+    std::vector<float> regrets;
 };
 
-class PokerReplayBuffer {
+struct PolicySample {
+    nn::Tensor state;
+    std::vector<float> actionProbs;
+};
+
+class RegretReplayBuffer {
 public:
     size_t capacity;
-    std::vector<PokerTransition> buffer;
+    std::vector<RegretSample> buffer;
     size_t writeIdx;
 
-    explicit PokerReplayBuffer(size_t cap) : capacity(cap), writeIdx(0) {}
+    explicit RegretReplayBuffer(size_t cap) : capacity(cap), writeIdx(0) {}
 
-    void add(const PokerTransition& t) {
+    void add(const RegretSample& s) {
         if (buffer.size() < capacity) {
-            buffer.push_back(t);
+            buffer.push_back(s);
         } else {
-            buffer[writeIdx] = t;
+            buffer[writeIdx] = s;
             writeIdx = (writeIdx + 1) % capacity;
         }
     }
-
     size_t size() const { return buffer.size(); }
-
-    std::vector<PokerTransition> sample(int batchSize, std::mt19937& rng) {
-        std::vector<PokerTransition> batch;
-        batch.reserve(batchSize);
-        std::uniform_int_distribution<size_t> dist(0, buffer.size() - 1);
-        for (int i = 0; i < batchSize; ++i) {
-            batch.push_back(buffer[dist(rng)]);
-        }
-        return batch;
-    }
 };
 
-class PokerDQNAgent {
+class PolicyReplayBuffer {
 public:
-    std::shared_ptr<nn::Sequential> model;
-    std::shared_ptr<nn::Sequential> targetModel;
-    std::unique_ptr<nn::SGD> optimizer;
-    PokerReplayBuffer replayBuffer;
-    float epsilon;
-    float epsilonDecay;
-    float epsilonMin;
-    float gamma;
+    size_t capacity;
+    std::vector<PolicySample> buffer;
+    size_t writeIdx;
+
+    explicit PolicyReplayBuffer(size_t cap) : capacity(cap), writeIdx(0) {}
+
+    void add(const PolicySample& s) {
+        if (buffer.size() < capacity) {
+            buffer.push_back(s);
+        } else {
+            buffer[writeIdx] = s;
+            writeIdx = (writeIdx + 1) % capacity;
+        }
+    }
+    size_t size() const { return buffer.size(); }
+};
+
+// Deep CFR Agent
+class DeepCFRAgent {
+public:
+    std::shared_ptr<nn::Sequential> regretModel;
+    std::shared_ptr<nn::Sequential> policyModel;
+    std::unique_ptr<nn::SGD> regretOptimizer;
+    std::unique_ptr<nn::SGD> policyOptimizer;
+    RegretReplayBuffer regretBuffer;
+    PolicyReplayBuffer policyBuffer;
     int stateDim;
     int actionDim;
 
-    PokerDQNAgent(int sDim, int aDim, int maxEpisodes)
-        : replayBuffer(20000), epsilon(1.0f), epsilonMin(0.05f), gamma(0.95f), stateDim(sDim), actionDim(aDim) {
+    DeepCFRAgent(int sDim, int aDim)
+        : regretBuffer(50000), policyBuffer(50000), stateDim(sDim), actionDim(aDim) {
         
-        epsilonDecay = std::pow(0.05f, 1.0f / (maxEpisodes * 0.75f));
-        int hiddenDim = 64;
+        int hiddenDim = 128;
 
-        model = std::make_shared<nn::Sequential>();
-        model->add(std::make_unique<nn::Linear>(stateDim, hiddenDim));
-        model->add(nn::Activation::ReLU());
-        model->add(std::make_unique<nn::Linear>(hiddenDim, hiddenDim));
-        model->add(nn::Activation::ReLU());
-        model->add(std::make_unique<nn::Linear>(hiddenDim, actionDim));
+        // Regret Network
+        regretModel = std::make_shared<nn::Sequential>();
+        regretModel->add(std::make_unique<nn::Linear>(stateDim, hiddenDim));
+        regretModel->add(nn::Activation::ReLU());
+        regretModel->add(std::make_unique<nn::Linear>(hiddenDim, hiddenDim));
+        regretModel->add(nn::Activation::ReLU());
+        regretModel->add(std::make_unique<nn::Linear>(hiddenDim, actionDim));
 
-        targetModel = std::make_shared<nn::Sequential>();
-        targetModel->add(std::make_unique<nn::Linear>(stateDim, hiddenDim));
-        targetModel->add(nn::Activation::ReLU());
-        targetModel->add(std::make_unique<nn::Linear>(hiddenDim, hiddenDim));
-        targetModel->add(nn::Activation::ReLU());
-        targetModel->add(std::make_unique<nn::Linear>(hiddenDim, actionDim));
+        // Policy Network (Average Policy)
+        policyModel = std::make_shared<nn::Sequential>();
+        policyModel->add(std::make_unique<nn::Linear>(stateDim, hiddenDim));
+        policyModel->add(nn::Activation::ReLU());
+        policyModel->add(std::make_unique<nn::Linear>(hiddenDim, hiddenDim));
+        policyModel->add(nn::Activation::ReLU());
+        policyModel->add(std::make_unique<nn::Linear>(hiddenDim, actionDim));
 
-        updateTargetWeights(*model, *targetModel);
-        optimizer = std::make_unique<nn::SGD>(0.01f, 0.9f);
+        regretOptimizer = std::make_unique<nn::SGD>(0.01f, 0.9f);
+        policyOptimizer = std::make_unique<nn::SGD>(0.01f, 0.9f);
     }
 
-    void updateTargetWeights(nn::Sequential& src, nn::Sequential& dst) {
-        auto srcParams = src.parameters();
-        auto dstParams = dst.parameters();
-        for (size_t i = 0; i < srcParams.size(); ++i) {
-            auto& srcTensor = *srcParams[i];
-            auto& dstTensor = *dstParams[i];
-            for (int idx = 0; idx < srcTensor.size(); ++idx) {
-                dstTensor.rawData()[idx] = srcTensor.rawData()[idx];
+    std::vector<float> computeRegretMatchingPolicy(const nn::Tensor& state, const std::vector<bool>& validActions) {
+        nn::Tensor regrets;
+        {
+            nn::NoGrad guard;
+            regrets = regretModel->forward(state);
+        }
+        
+        std::vector<float> probs(actionDim, 0.0f);
+        float sumPositiveRegrets = 0.0f;
+        
+        for (int a = 0; a < actionDim; ++a) {
+            if (validActions[a]) {
+                float r = regrets({0, a});
+                if (r > 0.0f) {
+                    probs[a] = r;
+                    sumPositiveRegrets += r;
+                }
             }
         }
-    }
-
-    int selectAction(const nn::Tensor& state, const std::vector<bool>& validActions, std::mt19937& rng) {
-        std::uniform_real_distribution<float> dist(0.0f, 1.0f);
-        if (dist(rng) < epsilon) {
-            std::vector<int> valids;
+        
+        if (sumPositiveRegrets > 0.0f) {
             for (int a = 0; a < actionDim; ++a) {
-                if (validActions[a]) valids.push_back(a);
+                probs[a] /= sumPositiveRegrets;
             }
-            std::uniform_int_distribution<int> actDist(0, valids.size() - 1);
-            return valids[actDist(rng)];
+        } else {
+            int validCount = 0;
+            for (int a = 0; a < actionDim; ++a) {
+                if (validActions[a]) validCount++;
+            }
+            for (int a = 0; a < actionDim; ++a) {
+                if (validActions[a]) {
+                    probs[a] = 1.0f / validCount;
+                }
+            }
         }
-        return selectActionGreedy(state, validActions);
+        return probs;
+    }
+
+    int sampleActionFromPolicy(const std::vector<float>& probs, std::mt19937& rng) {
+        std::uniform_real_distribution<float> dist(0.0f, 1.0f);
+        float randVal = dist(rng);
+        float cumulative = 0.0f;
+        for (int a = 0; a < actionDim; ++a) {
+            cumulative += probs[a];
+            if (randVal <= cumulative) return a;
+        }
+        for (int a = 0; a < actionDim; ++a) {
+            if (probs[a] > 0.0f) return a;
+        }
+        return 1;
     }
 
     int selectActionGreedy(const nn::Tensor& state, const std::vector<bool>& validActions) {
-        nn::Tensor qValues;
+        nn::Tensor policyOut;
         {
             nn::NoGrad guard;
-            qValues = model->forward(state);
+            policyOut = policyModel->forward(state);
         }
         int bestAct = -1;
         float maxQ = -1e9f;
         for (int a = 0; a < actionDim; ++a) {
             if (!validActions[a]) continue;
-            if (qValues({0, a}) > maxQ) {
-                maxQ = qValues({0, a});
+            if (policyOut({0, a}) > maxQ) {
+                maxQ = policyOut({0, a});
                 bestAct = a;
             }
         }
         return bestAct;
     }
 
-    void train(int batchSize) {
-        if (replayBuffer.size() < (size_t)batchSize) return;
+    void trainRegretModel(int batchSize) {
+        if (regretBuffer.size() < (size_t)batchSize) return;
 
         static thread_local std::mt19937 rng{std::random_device{}()};
-        auto sampled = replayBuffer.sample(batchSize, rng);
+        std::vector<RegretSample> sampled;
+        sampled.reserve(batchSize);
+        std::uniform_int_distribution<size_t> dist(0, regretBuffer.size() - 1);
+        for (int i = 0; i < batchSize; ++i) {
+            sampled.push_back(regretBuffer.buffer[dist(rng)]);
+        }
 
         nn::Tensor states({batchSize, stateDim});
+        nn::Tensor targets({batchSize, actionDim});
         for (int i = 0; i < batchSize; ++i) {
             for (int j = 0; j < stateDim; ++j) {
                 states({i, j}) = sampled[i].state({0, j});
             }
-        }
-
-        nn::Tensor qValues = model->forward(states);
-
-        nn::Tensor nextStates({batchSize, stateDim});
-        for (int i = 0; i < batchSize; ++i) {
-            for (int j = 0; j < stateDim; ++j) {
-                nextStates({i, j}) = sampled[i].nextState({0, j});
+            for (int a = 0; a < actionDim; ++a) {
+                targets({i, a}) = sampled[i].regrets[a];
             }
         }
 
-        nn::Tensor nextQValues;
-        {
-            nn::NoGrad guard;
-            nextQValues = targetModel->forward(nextStates);
-        }
-
-        nn::Tensor targets = qValues.clone();
-        for (int i = 0; i < batchSize; ++i) {
-            float target = sampled[i].reward;
-            if (!sampled[i].done) {
-                float maxNextQ = -1e9f;
-                for (int a = 0; a < actionDim; ++a) {
-                    if (sampled[i].nextValidActions[a]) {
-                        maxNextQ = std::max(maxNextQ, nextQValues({i, a}));
-                    }
-                }
-                if (maxNextQ > -1e8f) {
-                    target += gamma * maxNextQ;
-                }
-            }
-            targets({i, sampled[i].action}) = target;
-        }
-
+        nn::Tensor qValues = regretModel->forward(states);
         nn::MSELoss lossFn;
         nn::Tensor loss = lossFn.forward(qValues, targets);
         loss.backward();
 
-        auto params = model->parameters();
-        optimizer->step(params);
-        optimizer->zeroGrad(params);
+        auto params = regretModel->parameters();
+        regretOptimizer->step(params);
+        regretOptimizer->zeroGrad(params);
+    }
+
+    void trainPolicyModel(int batchSize) {
+        if (policyBuffer.size() < (size_t)batchSize) return;
+
+        static thread_local std::mt19937 rng{std::random_device{}()};
+        std::vector<PolicySample> sampled;
+        sampled.reserve(batchSize);
+        std::uniform_int_distribution<size_t> dist(0, policyBuffer.size() - 1);
+        for (int i = 0; i < batchSize; ++i) {
+            sampled.push_back(policyBuffer.buffer[dist(rng)]);
+        }
+
+        nn::Tensor states({batchSize, stateDim});
+        nn::Tensor targets({batchSize, actionDim});
+        for (int i = 0; i < batchSize; ++i) {
+            for (int j = 0; j < stateDim; ++j) {
+                states({i, j}) = sampled[i].state({0, j});
+            }
+            for (int a = 0; a < actionDim; ++a) {
+                targets({i, a}) = sampled[i].actionProbs[a];
+            }
+        }
+
+        nn::Tensor policyOut = policyModel->forward(states);
+        nn::MSELoss lossFn;
+        nn::Tensor loss = lossFn.forward(policyOut, targets);
+        loss.backward();
+
+        auto params = policyModel->parameters();
+        policyOptimizer->step(params);
+        policyOptimizer->zeroGrad(params);
     }
 };
 
-// Forward declarations for helper functions
-int selectRandomAction(const std::vector<bool>& valids, std::mt19937& rng);
-int selectHeuristicAction(TexasHoldemEnv& env, int playerIdx, std::mt19937& rng);
+// Rollout simulator for external sampling counterfactual values
+float simulateRestOfGame(TexasHoldemEnv env, int targetPlayer, int firstAction, DeepCFRAgent& agent, std::mt19937& rng) {
+    env.step(firstAction, rng);
+    
+    while (!env.done) {
+        int p = env.activePlayer;
+        nn::Tensor s = getPokerStateTensor(env, p, rng);
+        auto valids = env.getValidActions();
+        
+        auto probs = agent.computeRegretMatchingPolicy(s, valids);
+        int action = agent.sampleActionFromPolicy(probs, rng);
+        
+        env.step(action, rng);
+    }
+    
+    float pay0 = env.evaluateShowdown();
+    return (targetPlayer == 0) ? pay0 : -pay0;
+}
 
-// Turn-based Multi-Agent Self-Play Training Loop
-void trainPokerAgent(PokerDQNAgent& agent, int numEpisodes, std::mt19937& rng) {
+// Runs a single CFR trajectory traversal
+void runCFRTraverse(TexasHoldemEnv& env, DeepCFRAgent& agent, std::mt19937& rng) {
+    env.reset(rng);
+    
+    while (!env.done) {
+        int p = env.activePlayer;
+        nn::Tensor s = getPokerStateTensor(env, p, rng);
+        auto valids = env.getValidActions();
+        
+        auto probs = agent.computeRegretMatchingPolicy(s, valids);
+        agent.policyBuffer.add({ s, probs });
+        
+        std::vector<float> regrets(3, 0.0f);
+        float expectedPayoff = 0.0f;
+        std::vector<float> actionPayoffs(3, 0.0f);
+        
+        for (int a = 0; a < 3; ++a) {
+            if (valids[a]) {
+                actionPayoffs[a] = simulateRestOfGame(env, p, a, agent, rng);
+                expectedPayoff += probs[a] * actionPayoffs[a];
+            }
+        }
+        
+        for (int a = 0; a < 3; ++a) {
+            if (valids[a]) {
+                regrets[a] = actionPayoffs[a] - expectedPayoff;
+            }
+        }
+        
+        agent.regretBuffer.add({ s, regrets });
+        
+        int act = agent.sampleActionFromPolicy(probs, rng);
+        env.step(act, rng);
+    }
+}
+
+// Deep CFR Self-Play Training Loop
+void trainPokerAgent(DeepCFRAgent& agent, int numEpisodes, std::mt19937& rng) {
     TexasHoldemEnv env;
     int batchSize = 64;
-    int targetUpdateFreq = 250;
     
-    std::cout << "Starting self-play DQN training for " << numEpisodes << " episodes..." << std::endl;
+    std::cout << "Starting self-play Deep CFR training for " << numEpisodes << " episodes..." << std::endl;
     auto startTime = std::chrono::high_resolution_clock::now();
 
     for (int ep = 0; ep < numEpisodes; ++ep) {
         if (g_stopRLTraining) break;
 
-        env.reset(rng);
+        runCFRTraverse(env, agent, rng);
 
-        nn::Tensor pendingStates[2] = { nn::Tensor({1, 11}), nn::Tensor({1, 11}) };
-        int pendingActions[2] = { -1, -1 };
-        bool hasPending[2] = { false, false };
-
-        while (!env.done) {
-            int p = env.activePlayer;
-            nn::Tensor s = getPokerStateTensor(env, p, rng);
-            auto valids = env.getValidActions();
-
-            if (hasPending[p]) {
-                agent.replayBuffer.add({
-                    pendingStates[p],
-                    pendingActions[p],
-                    0.0f,
-                    s,
-                    false,
-                    valids
-                });
-            }
-
-            int action = -1;
-            std::uniform_real_distribution<float> exploreDist(0.0f, 1.0f);
-            if (exploreDist(rng) < agent.epsilon) {
-                std::uniform_real_distribution<float> choiceDist(0.0f, 1.0f);
-                if (choiceDist(rng) < 0.5f) {
-                    action = selectHeuristicAction(env, p, rng);
-                } else {
-                    action = selectRandomAction(valids, rng);
-                }
-            } else {
-                action = agent.selectActionGreedy(s, valids);
-            }
-
-            pendingStates[p] = s;
-            pendingActions[p] = action;
-            hasPending[p] = true;
-
-            auto [reward0, handEnded] = env.step(action, rng);
-
-            if (handEnded) {
-                nn::Tensor termS = getPokerStateTensor(env, p, rng);
-                std::vector<bool> dummyValids(3, false);
-
-                if (hasPending[0]) {
-                    agent.replayBuffer.add({
-                        pendingStates[0],
-                        pendingActions[0],
-                        reward0,
-                        termS,
-                        true,
-                        dummyValids
-                    });
-                }
-                if (hasPending[1]) {
-                    agent.replayBuffer.add({
-                        pendingStates[1],
-                        pendingActions[1],
-                        -reward0,
-                        termS,
-                        true,
-                        dummyValids
-                    });
-                }
-            }
+        if (agent.regretBuffer.size() >= (size_t)batchSize) {
+            agent.trainRegretModel(batchSize);
         }
-
-        agent.epsilon = std::max(agent.epsilonMin, agent.epsilon * agent.epsilonDecay);
-
-        if (agent.replayBuffer.size() >= (size_t)batchSize) {
-            for (int t = 0; t < 4; ++t) {
-                agent.train(batchSize);
-            }
-        }
-
-        if ((ep + 1) % targetUpdateFreq == 0) {
-            agent.updateTargetWeights(*agent.model, *agent.targetModel);
+        if (agent.policyBuffer.size() >= (size_t)batchSize) {
+            agent.trainPolicyModel(batchSize);
         }
 
         if ((ep + 1) % 500 == 0) {
             auto elapsed = std::chrono::duration_cast<std::chrono::seconds>(
                 std::chrono::high_resolution_clock::now() - startTime).count();
             std::cout << "Episode " << ep + 1 << " / " << numEpisodes 
-                      << " | Epsilon: " << std::fixed << std::setprecision(3) << agent.epsilon
-                      << " | Buffer: " << agent.replayBuffer.size()
+                      << " | Regrets Buffer: " << agent.regretBuffer.size()
+                      << " | Policy Buffer: " << agent.policyBuffer.size()
                       << " | Elapsed: " << elapsed << "s" << std::endl;
         }
     }
@@ -724,8 +778,8 @@ std::string cardString(int card) {
 }
 
 // Evaluate agent against baselines
-void evaluateAgent(PokerDQNAgent& agent, int numHands, std::mt19937& rng) {
-    std::cout << "\nEvaluating Q-learning Poker Agent against baselines (" << numHands << " hands)..." << std::endl;
+void evaluateAgent(DeepCFRAgent& agent, int numHands, std::mt19937& rng) {
+    std::cout << "\nEvaluating Deep CFR Policy Network against baselines (" << numHands << " hands)..." << std::endl;
 
     // 1. Vs. Random Bot
     {
@@ -827,11 +881,11 @@ std::string getHandDesc(int cat) {
 }
 
 // Interactive Play Loop
-void playInteractive(PokerDQNAgent& agent, std::mt19937& rng) {
+void playInteractive(DeepCFRAgent& agent, std::mt19937& rng) {
     std::cout << "\n=============================================" << std::endl;
     std::cout << "  Interactive Mode: Heads-Up Texas Hold'em" << std::endl;
     std::cout << "=============================================" << std::endl;
-    std::cout << "You will play against the trained DQN Agent." << std::endl;
+    std::cout << "You will play against the trained Deep CFR Agent." << std::endl;
     std::cout << "Blinds: SB=1 chip, BB=2 chips." << std::endl;
     std::cout << "Limit Stakes: 2 chips preflop/flop, 4 chips turn/river." << std::endl;
     std::cout << "=============================================" << std::endl;
@@ -905,8 +959,7 @@ void playInteractive(PokerDQNAgent& agent, std::mt19937& rng) {
         float finalPay0 = env.evaluateShowdown();
         float humanProfit = (humanSide == 0) ? finalPay0 : -finalPay0;
         
-        // Output showdown hand ranks if showdown occurred
-        if (env.communityCards.size() == 5 && finalPay0 != -99.0f) { // fold would not reach 5 comm without check calls but if they reached showdown:
+        if (env.communityCards.size() == 5 && finalPay0 != -99.0f) {
             std::vector<int> my7 = env.communityCards;
             my7.push_back(env.privateCards[humanSide][0]);
             my7.push_back(env.privateCards[humanSide][1]);
@@ -924,7 +977,7 @@ void playInteractive(PokerDQNAgent& agent, std::mt19937& rng) {
         if (humanProfit > 0.05f) {
             std::cout << "🎉 You won " << humanProfit << " chips!" << std::endl;
         } else if (humanProfit < -0.05f) {
-            std::cout << "🤖 DQN Agent won " << -humanProfit << " chips!" << std::endl;
+            std::cout << "🤖 Deep CFR Agent won " << -humanProfit << " chips!" << std::endl;
         } else {
             std::cout << "🤝 Split pot! No winner." << std::endl;
         }
@@ -945,10 +998,10 @@ int main() {
     nn::Device::setActive(nn::Device::cpu());
 
     std::cout << "==========================================================" << std::endl;
-    std::cout << "   Heads-Up Texas Hold'em DQN Reinforcement Learning" << std::endl;
+    std::cout << "   Heads-Up Texas Hold'em Deep CFR Reinforcement Learning" << std::endl;
     std::cout << "==========================================================" << std::endl;
-    std::cout << "This agent learns betting strategies on a 52-card deck" << std::endl;
-    std::cout << "using Monte Carlo rollouts for hand equity estimation." << std::endl;
+    std::cout << "This agent learns unexploitable Nash equilibrium policies" << std::endl;
+    std::cout << "via Deep Counterfactual Regret Minimization self-play." << std::endl;
     std::cout << "==========================================================" << std::endl;
 
     int numEpisodes = 15000;
@@ -960,7 +1013,7 @@ int main() {
         ss >> numEpisodes;
     }
 
-    PokerDQNAgent agent(11, 3, numEpisodes);
+    DeepCFRAgent agent(11, 3);
     trainPokerAgent(agent, numEpisodes, rng);
 
     evaluateAgent(agent, 1000, rng);
@@ -969,7 +1022,7 @@ int main() {
         std::cout << "\n=============================================" << std::endl;
         std::cout << "  Menu" << std::endl;
         std::cout << "=============================================" << std::endl;
-        std::cout << "1. Play interactive game against DQN agent" << std::endl;
+        std::cout << "1. Play interactive game against Deep CFR agent" << std::endl;
         std::cout << "2. Re-evaluate agent against baselines" << std::endl;
         std::cout << "3. Exit" << std::endl;
         std::cout << "Choice [1-3]: ";

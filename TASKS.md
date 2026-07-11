@@ -192,15 +192,15 @@
 ---
 
 ## Phase 10: Poker Reinforcement Learning Agent
-> **Goal**: Train a DQN agent via self-play to play Heads-Up Limit Texas Hold'em competitively.
+> **Goal**: Train a Deep CFR agent via self-play to play Heads-Up Limit Texas Hold'em competitively.
 
-- [x] **10.1** Implement `evaluate5CardHand` and `evaluate7CardHand` C++ hand evaluators
-- [x] **10.2** Implement `TexasHoldemEnv` card deck, deal, Blinds, and betting round caps (Pre-flop, Flop, Turn, River)
-- [x] **10.3** Implement Monte Carlo rollout equity estimator inside the environment
-- [x] **10.4** Map 11-dimensional state representation vector using hand equity and game features
-- [x] **10.5** Implement self-play training loop with turn-based MDP experience mapping
-- [x] **10.6** Implement evaluation benchmarks against Random and Heuristic bots
-- [x] **10.7** Implement interactive heads-up terminal play mode for Texas Hold'em
-- [x] **10.8** Git commit: `feat: Phase 10 complete — Texas Hold'em Reinforcement Learning agent`
+- [x] **10.1** Implement C++20 zero-allocation hand combinations evaluators (`std::span` + stack raw arrays)
+- [x] **10.2** Implement `TexasHoldemEnv` card deck, blinds, limit stakes, and round transitions (Pre-flop, Flop, Turn, River)
+- [x] **10.3** Implement partial Fisher-Yates shuffle Monte Carlo equity rollouts and cash-equity round updates
+- [x] **10.4** Create Regret and Policy replay buffers and dual network architectures
+- [x] **10.5** Implement Regret Matching policy calculation and action sampler
+- [x] **10.6** Implement external sampling Monte Carlo rollout traversals
+- [x] **10.7** Verify compilation, baseline evaluations, and interactive heads-up play
+- [x] **10.8** Git commit: `feat: Phase 10 complete — Texas Hold'em Deep CFR agent`
 
 

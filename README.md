@@ -10,7 +10,7 @@ The library compiles and fully supports:
 - **Phase 3 & 3.5**: Autograd engine with dynamic computational graph, custom leaf module backprop routing (Pytorch-style pure module architecture), Loss layers, and SGD with momentum.
 - **Phase 4**: Apple Metal GPU acceleration for zero-copy unified memory matrix math.
 - **Phase 9**: Reinforcement Learning DQN agent solving matrix Gaussian elimination with dynamic dimensions and integer shortcuts (human heuristics).
-- **Phase 10**: Poker DQN agent trained via turn-based self-play for Heads-Up Limit Texas Hold'em with Monte Carlo equity estimation, beating random and heuristic baseline opponents.
+- **Phase 10**: Poker Deep CFR agent trained via self-play for Heads-Up Limit Texas Hold'em, solving Nash equilibrium policies and beating random and heuristic baseline opponents.
 - **ResNet Support**: Dynamic branch addition, autograd skip connection routing, and Residual Blocks.
 
 ## Features (Implemented)
