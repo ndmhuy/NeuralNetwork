@@ -509,3 +509,15 @@ Summary of Changes:
 - Re-ran CMake and built the test runner, successfully executing and passing all 14 unit tests.
 - Checked off task 3.5.11 in `TASKS.md` and updated features in `README.md`.
 ---
+[2026-07-12 03:25:00] Task: Phase 3 Completion & Explanation
+Prompt: implement the rest of Phase 3, consider Online Softmax if higher performance. Why GradFn use shared_ptr not unique_ptr
+Files Modified: include/nn/Optim/Adam.hpp, src/Optim/Adam.cpp, include/nn/Module/SequentialBuilder.hpp, include/nn/Training/Callback.hpp, include/nn/Training/Checkpoint.hpp, src/Training/Checkpoint.cpp, include/nn/Data/DataLoader.hpp, tests/test_nn.cpp, TASKS.md, prompts.md, logs/agent_history.log
+Summary of Changes:
+- Implemented `Adam` optimizer with dynamic vector state lazy-init and parallelized NEON SIMD updates.
+- Implemented `SequentialBuilder` Builder pattern for Sequential modules.
+- Implemented `TrainingCallback` Observer pattern with `PrintLogger` and `EarlyStopping`.
+- Implemented `Checkpoint` Memento pattern for saving and restoring weights.
+- Added Iterator pattern `begin()`/`end()` to `DataLoader` for range-based for loops over batches.
+- Added unit tests for all new Phase 3 components inside `tests/test_nn.cpp`, confirming successful build and execution.
+- Explained `shared_ptr` usage in autograd `GradFn` objects.
+---

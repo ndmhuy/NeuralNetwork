@@ -208,3 +208,10 @@
 **Keywords**: ResidualBlock, skip connection, ResNet, projection shortcut, autograd routing, finite difference grad check
 **Summary**: Implemented the C++20 `ResidualBlock` class in [ResidualBlock.hpp](file:///Users/huynguyen/Documents/CS200-Cpp/include/nn/Module/ResidualBlock.hpp) and [ResidualBlock.cpp](file:///Users/huynguyen/Documents/CS200-Cpp/src/Module/ResidualBlock.cpp) supporting both standard identity ResNet skip connections ($y = f(x) + x$) and projection shortcuts ($y = f(x) + \text{shortcut}(x)$) to match dimensions. Wired a custom manual backward pass that saves the original input gradient, backpropagates through the sub-graphs of the wrapped/shortcut modules to update parameters, accumulates their input gradients, and restores the original gradient state to avoid double-accumulation bugs. Added comprehensive unit tests in [test_nn.cpp](file:///Users/huynguyen/Documents/CS200-Cpp/tests/test_nn.cpp) that analytically verify correct forward and backward passes, and double-check analytical gradients against finite difference numerical gradients.
 
+## Session 22 — Phase 3 Completion & Explanation (2026-07-11)
+
+### Prompt 1: Implement the rest of Phase 3 and explain GradFn shared_ptr usage
+**Keywords**: Adam optimizer, SequentialBuilder, TrainingCallback, Checkpoint memento, DataLoader iterator, shared_ptr Graph, Online Softmax
+**Summary**: Completed Phase 3 tasks. Implemented `Adam` optimizer with ThreadPool + NEON SIMD updates; implemented `SequentialBuilder` for fluent Sequential models; implemented `TrainingCallback` (Observer pattern) with `PrintLogger` and `EarlyStopping`; implemented `Checkpoint` (Memento pattern) to save and load parameters to a binary file; added range-for `Iterator` support for `DataLoader`. Documented the rationale for using `shared_ptr<GradFn>` over `unique_ptr` in the autograd engine (graph node sharing and fan-out dependency DAG structures).
+
+
