@@ -27,88 +27,249 @@ static void handleRLSigInt(int sig) {
     std::signal(SIGINT, SIG_DFL);  // second Ctrl+C exits immediately
 }
 
-// Cards Representation (Leduc Hold'em):
-// 6 cards total: 2 Jacks (rank 1), 2 Queens (rank 2), 2 Kings (rank 3)
-// Represented as indices 0 to 5:
-// Card 0, 1: Jack (Spade, Club)
-// Card 2, 3: Queen (Spade, Club)
-// Card 4, 5: King (Spade, Club)
-// Rank calculation: (card % 3) + 1
-// Suit calculation: (card < 3) ? "Spade" : "Club"
+struct HandValue {
+    int category; // 0 to 8 (High Card to Straight Flush)
+    std::vector<int> values; // tie breakers sorted by importance
 
-struct PokerAction {
-    enum Type { FOLD = 0, CALL = 1, RAISE = 2 };
+    bool operator>(const HandValue& other) const {
+        if (category != other.category) return category > other.category;
+        return values > other.values;
+    }
+    bool operator==(const HandValue& other) const {
+        return category == other.category && values == other.values;
+    }
 };
 
-// Reinforcement Learning Environment: Leduc Hold'em
-class LeducHoldemEnv {
+// Scores a 5-card combination
+HandValue evaluate5CardHand(const std::vector<int>& cards) {
+    std::vector<int> ranks(5);
+    std::vector<int> suits(5);
+    for (int i = 0; i < 5; ++i) {
+        ranks[i] = cards[i] % 13;
+        suits[i] = cards[i] / 13;
+    }
+    
+    std::sort(ranks.begin(), ranks.end(), std::greater<int>());
+    
+    bool isFlush = true;
+    for (int i = 1; i < 5; ++i) {
+        if (suits[i] != suits[0]) {
+            isFlush = false;
+            break;
+        }
+    }
+    
+    bool isStraight = false;
+    if (ranks[0] - ranks[4] == 4 && 
+        ranks[0] != ranks[1] && ranks[1] != ranks[2] && ranks[2] != ranks[3] && ranks[3] != ranks[4]) {
+        isStraight = true;
+    }
+    
+    bool isAceLowStraight = false;
+    if (ranks[0] == 12 && ranks[1] == 3 && ranks[2] == 2 && ranks[3] == 1 && ranks[4] == 0) {
+        isAceLowStraight = true;
+        isStraight = true;
+    }
+    
+    if (isFlush && isStraight) {
+        int highCard = isAceLowStraight ? 3 : ranks[0];
+        return {8, {highCard}};
+    }
+    
+    std::vector<int> freq(13, 0);
+    for (int r : ranks) freq[r]++;
+    
+    std::vector<std::pair<int, int>> counts;
+    for (int r = 0; r < 13; ++r) {
+        if (freq[r] > 0) {
+            counts.push_back({freq[r], r});
+        }
+    }
+    std::sort(counts.begin(), counts.end(), [](const auto& a, const auto& b) {
+        if (a.first != b.first) return a.first > b.first;
+        return a.second > b.second;
+    });
+    
+    if (counts[0].first == 4) {
+        return {7, {counts[0].second, counts[1].second}};
+    }
+    if (counts[0].first == 3 && counts[1].first == 2) {
+        return {6, {counts[0].second, counts[1].second}};
+    }
+    if (isFlush) {
+        return {5, ranks};
+    }
+    if (isStraight) {
+        int highCard = isAceLowStraight ? 3 : ranks[0];
+        return {4, {highCard}};
+    }
+    if (counts[0].first == 3) {
+        return {3, {counts[0].second, counts[1].second, counts[2].second}};
+    }
+    if (counts[0].first == 2 && counts[1].first == 2) {
+        return {2, {counts[0].second, counts[1].second, counts[2].second}};
+    }
+    if (counts[0].first == 2) {
+        return {1, {counts[0].second, counts[1].second, counts[2].second, counts[3].second}};
+    }
+    return {0, ranks};
+}
+
+// Selects the best 5-card combination from 7 cards
+HandValue evaluate7CardHand(const std::vector<int>& cards7) {
+    HandValue bestValue = {-1, {}};
+    for (int i = 0; i < 7; ++i) {
+        for (int j = i + 1; j < 7; ++j) {
+            std::vector<int> hand5;
+            for (int k = 0; k < 7; ++k) {
+                if (k != i && k != j) {
+                    hand5.push_back(cards7[k]);
+                }
+            }
+            HandValue val = evaluate5CardHand(hand5);
+            if (bestValue.category == -1 || val > bestValue) {
+                bestValue = val;
+            }
+        }
+    }
+    return bestValue;
+}
+
+// Monte Carlo simulator to compute hand equity
+float estimateEquity(const std::vector<int>& privateCards, const std::vector<int>& communityCards, std::mt19937& rng) {
+    std::vector<bool> inUse(52, false);
+    for (int c : privateCards) inUse[c] = true;
+    for (int c : communityCards) inUse[c] = true;
+    
+    std::vector<int> remaining;
+    for (int c = 0; c < 52; ++c) {
+        if (!inUse[c]) remaining.push_back(c);
+    }
+    
+    int wins = 0;
+    int rollouts = 50;
+    
+    for (int r = 0; r < rollouts; ++r) {
+        std::vector<int> remCopy = remaining;
+        std::shuffle(remCopy.begin(), remCopy.end(), rng);
+        
+        std::vector<int> oppPrivate = { remCopy[0], remCopy[1] };
+        
+        std::vector<int> finalComm = communityCards;
+        int idx = 2;
+        while (finalComm.size() < 5) {
+            finalComm.push_back(remCopy[idx++]);
+        }
+        
+        std::vector<int> my7 = finalComm;
+        my7.push_back(privateCards[0]);
+        my7.push_back(privateCards[1]);
+        auto myVal = evaluate7CardHand(my7);
+        
+        std::vector<int> opp7 = finalComm;
+        opp7.push_back(oppPrivate[0]);
+        opp7.push_back(oppPrivate[1]);
+        auto oppVal = evaluate7CardHand(opp7);
+        
+        if (myVal > oppVal) {
+            wins += 2;
+        } else if (myVal == oppVal) {
+            wins += 1;
+        }
+    }
+    return static_cast<float>(wins) / (2.0f * rollouts);
+}
+
+// Current best hand category before showdown
+float getCurrentHandCategory(const std::vector<int>& priv, const std::vector<int>& comm) {
+    std::vector<int> allCards = priv;
+    for (int c : comm) allCards.push_back(c);
+    
+    if (allCards.size() < 5) {
+        if (priv[0] % 13 == priv[1] % 13) return 1.0f; // Pair
+        return 0.0f; // High Card
+    }
+    
+    HandValue bestVal = {-1, {}};
+    int n = allCards.size();
+    for (int i0 = 0; i0 < n; ++i0) {
+        for (int i1 = i0 + 1; i1 < n; ++i1) {
+            for (int i2 = i1 + 1; i2 < n; ++i2) {
+                for (int i3 = i2 + 1; i3 < n; ++i3) {
+                    for (int i4 = i3 + 1; i4 < n; ++i4) {
+                        std::vector<int> hand5 = { allCards[i0], allCards[i1], allCards[i2], allCards[i3], allCards[i4] };
+                        HandValue val = evaluate5CardHand(hand5);
+                        if (bestVal.category == -1 || val > bestVal) {
+                            bestVal = val;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return static_cast<float>(bestVal.category);
+}
+
+// Heads-Up Limit Texas Hold'em Environment
+class TexasHoldemEnv {
 public:
     std::vector<int> deck;
-    int privateCards[2];
-    int communityCard; // -1 if none
-    int round; // 1 or 2
-    int activePlayer; // 0 or 1
-    int r1Raises;
-    int r2Raises;
+    std::vector<int> privateCards[2];
+    std::vector<int> communityCards;
+    int round; // 1: Pre-flop, 2: Flop, 3: Turn, 4: River
+    int activePlayer;
+    int raisesInRound;
     int commitments[2];
     int pot;
     bool done;
+    bool hasActed[2];
 
-    LeducHoldemEnv() {
+    TexasHoldemEnv() {
         std::mt19937 tempRng(1337);
         reset(tempRng);
     }
 
     void reset(std::mt19937& rng) {
-        deck = {0, 1, 2, 3, 4, 5};
+        deck.resize(52);
+        for (int i = 0; i < 52; ++i) deck[i] = i;
         std::shuffle(deck.begin(), deck.end(), rng);
-        privateCards[0] = deck[0];
-        privateCards[1] = deck[1];
-        communityCard = -1;
+        
+        privateCards[0] = { deck[0], deck[1] };
+        privateCards[1] = { deck[2], deck[3] };
+        communityCards.clear();
+        
         round = 1;
-        activePlayer = 0; // Player 0 starts Pre-flop
-        r1Raises = 0;
-        r2Raises = 0;
-        commitments[0] = 1; // Ante
-        commitments[1] = 1; // Ante
-        pot = 2;
+        raisesInRound = 0;
+        commitments[0] = 1; // Small Blind
+        commitments[1] = 2; // Big Blind
+        pot = 3;
+        activePlayer = 0; // SB acts first pre-flop
         done = false;
+
+        hasActed[0] = false;
+        hasActed[1] = false;
     }
 
     std::vector<bool> getValidActions() const {
         std::vector<bool> valid(3, true); // FOLD, CALL, RAISE
         
-        // Cannot FOLD if check is free (equal commitments)
         int opp = 1 - activePlayer;
         if (commitments[opp] == commitments[activePlayer]) {
-            valid[0] = false;
+            valid[0] = false; // Check is free
         }
-
-        // Limit raises: maximum 2 raises per round
-        int currentRaises = (round == 1) ? r1Raises : r2Raises;
-        if (currentRaises >= 2) {
-            valid[2] = false;
+        
+        if (raisesInRound >= 3) {
+            valid[2] = false; // Max 3 raises per round
         }
-
         return valid;
     }
 
-    std::pair<int, int> evaluateHand(int privateCard) const {
-        int myRank = (privateCard % 3) + 1; // 1=Jack, 2=Queen, 3=King
-        int commRank = (communityCard != -1) ? ((communityCard % 3) + 1) : -1;
-        
-        if (myRank == commRank) {
-            return {100 + myRank, myRank}; // Pair
-        }
-        return {myRank, myRank}; // High Card
-    }
-
-    // Returns {reward_player_0, hand_ended}
     std::pair<float, bool> step(int action, std::mt19937& rng) {
         if (done) return {0.0f, true};
 
         int opp = 1 - activePlayer;
-        int betSize = (round == 1) ? 1 : 2;
+        int betSize = (round <= 2) ? 2 : 4; // limit stakes
+        hasActed[activePlayer] = true;
 
         if (action == 0) { // FOLD
             done = true;
@@ -123,34 +284,20 @@ public:
         
         if (action == 1) { // CHECK / CALL
             if (commitments[opp] > commitments[activePlayer]) {
-                // CALL the bet
                 int callAmount = commitments[opp] - commitments[activePlayer];
                 commitments[activePlayer] += callAmount;
                 pot += callAmount;
                 
-                // Round ends on call
-                if (round == 1) {
-                    round = 2;
-                    communityCard = deck[2];
-                    activePlayer = 0; // Player 0 starts Round 2
+                if (hasActed[opp]) {
+                    transitionToNextRound(rng);
                 } else {
-                    done = true;
-                    return {evaluateShowdown(), true};
+                    activePlayer = opp;
                 }
             } else {
-                // CHECK
-                if (activePlayer == 1) {
-                    // Check-Check ends round
-                    if (round == 1) {
-                        round = 2;
-                        communityCard = deck[2];
-                        activePlayer = 0;
-                    } else {
-                        done = true;
-                        return {evaluateShowdown(), true};
-                    }
+                if (hasActed[opp]) {
+                    transitionToNextRound(rng);
                 } else {
-                    activePlayer = 1;
+                    activePlayer = opp;
                 }
             }
         } 
@@ -160,76 +307,90 @@ public:
             commitments[activePlayer] += addAmount;
             pot += addAmount;
             
-            if (round == 1) {
-                r1Raises++;
-            } else {
-                r2Raises++;
-            }
+            raisesInRound++;
             activePlayer = opp;
         }
 
+        if (done) {
+            return {evaluateShowdown(), true};
+        }
         return {0.0f, false};
     }
 
+    void transitionToNextRound(std::mt19937& rng) {
+        raisesInRound = 0;
+        hasActed[0] = false;
+        hasActed[1] = false;
+
+        if (round == 1) {
+            communityCards = { deck[4], deck[5], deck[6] }; // Flop
+            round = 2;
+            activePlayer = 1; // BB acts first post-flop
+        } else if (round == 2) {
+            communityCards.push_back(deck[7]); // Turn
+            round = 3;
+            activePlayer = 1;
+        } else if (round == 3) {
+            communityCards.push_back(deck[8]); // River
+            round = 4;
+            activePlayer = 1;
+        } else {
+            done = true;
+        }
+    }
+
     float evaluateShowdown() {
-        auto score0 = evaluateHand(privateCards[0]);
-        auto score1 = evaluateHand(privateCards[1]);
+        std::vector<int> my7 = communityCards;
+        my7.push_back(privateCards[0][0]);
+        my7.push_back(privateCards[0][1]);
         
-        if (score0.first > score1.first) {
+        std::vector<int> opp7 = communityCards;
+        opp7.push_back(privateCards[1][0]);
+        opp7.push_back(privateCards[1][1]);
+        
+        auto val0 = evaluate7CardHand(my7);
+        auto val1 = evaluate7CardHand(opp7);
+        
+        if (val0 > val1) {
             return static_cast<float>(commitments[1]);
-        } else if (score1.first > score0.first) {
+        } else if (val1 > val0) {
             return -static_cast<float>(commitments[0]);
         } else {
-            return 0.0f; // Split pot
+            return 0.0f;
         }
     }
 };
 
-// Map Leduc environment state to flat 15-dimensional features
-nn::Tensor getPokerStateTensor(const LeducHoldemEnv& env, int playerIndex) {
-    nn::Tensor state({1, 15});
+// Generates 11-dimensional input feature vector for playerIndex
+nn::Tensor getPokerStateTensor(TexasHoldemEnv& env, int playerIndex, std::mt19937& rng) {
+    nn::Tensor state({1, 11});
     
-    // 1. One-hot private card rank (J=0, Q=1, K=2)
-    int privRank = (env.privateCards[playerIndex] % 3);
-    state({0, 0}) = (privRank == 0) ? 1.0f : 0.0f;
-    state({0, 1}) = (privRank == 1) ? 1.0f : 0.0f;
-    state({0, 2}) = (privRank == 2) ? 1.0f : 0.0f;
+    // 1. Hand equity win probability via fast rollout
+    state({0, 0}) = estimateEquity(env.privateCards[playerIndex], env.communityCards, rng);
 
-    // 2. One-hot community card rank (None=0, J=1, Q=2, K=3)
-    if (env.communityCard == -1) {
-        state({0, 3}) = 1.0f;
-        state({0, 4}) = 0.0f;
-        state({0, 5}) = 0.0f;
-        state({0, 6}) = 0.0f;
-    } else {
-        int commRank = (env.communityCard % 3);
-        state({0, 3}) = 0.0f;
-        state({0, 4}) = (commRank == 0) ? 1.0f : 0.0f;
-        state({0, 5}) = (commRank == 1) ? 1.0f : 0.0f;
-        state({0, 6}) = (commRank == 2) ? 1.0f : 0.0f;
-    }
+    // 2. Round status (Pre-flop, Flop, Turn, River)
+    state({0, 1}) = (env.round == 1) ? 1.0f : 0.0f;
+    state({0, 2}) = (env.round == 2) ? 1.0f : 0.0f;
+    state({0, 3}) = (env.round == 3) ? 1.0f : 0.0f;
+    state({0, 4}) = (env.round == 4) ? 1.0f : 0.0f;
 
-    // 3. One-hot round (R1=0, R2=1)
-    state({0, 7}) = (env.round == 1) ? 1.0f : 0.0f;
-    state({0, 8}) = (env.round == 2) ? 1.0f : 0.0f;
+    // 3. Normalized commitments
+    state({0, 5}) = static_cast<float>(env.commitments[playerIndex]) / 20.0f;
+    state({0, 6}) = static_cast<float>(env.commitments[1 - playerIndex]) / 20.0f;
+    state({0, 7}) = static_cast<float>(env.pot) / 40.0f;
 
-    // 4. Raise counts
-    state({0, 9}) = static_cast<float>(env.r1Raises);
-    state({0, 10}) = static_cast<float>(env.r2Raises);
+    // 4. Normalized raise stakes and caps
+    int opp = 1 - playerIndex;
+    state({0, 8}) = (env.commitments[opp] > env.commitments[playerIndex]) ?
+                    (static_cast<float>(env.commitments[opp] - env.commitments[playerIndex]) / 4.0f) : 0.0f;
+    state({0, 9}) = static_cast<float>(env.raisesInRound) / 3.0f;
 
-    // 5. Normalized chips and pot size
-    state({0, 11}) = static_cast<float>(env.commitments[playerIndex]) / 10.0f;
-    state({0, 12}) = static_cast<float>(env.commitments[1 - playerIndex]) / 10.0f;
-    state({0, 13}) = static_cast<float>(env.pot) / 20.0f;
-
-    // 6. Constraints
-    bool callReq = (env.commitments[1 - playerIndex] > env.commitments[playerIndex]);
-    state({0, 14}) = callReq ? 1.0f : 0.0f;
+    // 5. Current best hand category normalized
+    state({0, 10}) = getCurrentHandCategory(env.privateCards[playerIndex], env.communityCards) / 8.0f;
 
     return state;
 }
 
-// Experience transition struct
 struct PokerTransition {
     nn::Tensor state;
     int action;
@@ -269,7 +430,6 @@ public:
     }
 };
 
-// DQN agent for Poker with Action Masking
 class PokerDQNAgent {
 public:
     std::shared_ptr<nn::Sequential> model;
@@ -284,7 +444,7 @@ public:
     int actionDim;
 
     PokerDQNAgent(int sDim, int aDim, int maxEpisodes)
-        : replayBuffer(20000), epsilon(1.0f), epsilonMin(0.05f), gamma(0.99f), stateDim(sDim), actionDim(aDim) {
+        : replayBuffer(20000), epsilon(1.0f), epsilonMin(0.05f), gamma(0.95f), stateDim(sDim), actionDim(aDim) {
         
         epsilonDecay = std::pow(0.05f, 1.0f / (maxEpisodes * 0.75f));
         int hiddenDim = 64;
@@ -405,9 +565,13 @@ public:
     }
 };
 
-// Training Loop: Turn-based Self-Play DQN
+// Forward declarations for helper functions
+int selectRandomAction(const std::vector<bool>& valids, std::mt19937& rng);
+int selectHeuristicAction(TexasHoldemEnv& env, int playerIdx, std::mt19937& rng);
+
+// Turn-based Multi-Agent Self-Play Training Loop
 void trainPokerAgent(PokerDQNAgent& agent, int numEpisodes, std::mt19937& rng) {
-    LeducHoldemEnv env;
+    TexasHoldemEnv env;
     int batchSize = 64;
     int targetUpdateFreq = 250;
     
@@ -419,13 +583,13 @@ void trainPokerAgent(PokerDQNAgent& agent, int numEpisodes, std::mt19937& rng) {
 
         env.reset(rng);
 
-        nn::Tensor pendingStates[2] = { nn::Tensor({1, 15}), nn::Tensor({1, 15}) };
+        nn::Tensor pendingStates[2] = { nn::Tensor({1, 11}), nn::Tensor({1, 11}) };
         int pendingActions[2] = { -1, -1 };
         bool hasPending[2] = { false, false };
 
         while (!env.done) {
             int p = env.activePlayer;
-            nn::Tensor s = getPokerStateTensor(env, p);
+            nn::Tensor s = getPokerStateTensor(env, p, rng);
             auto valids = env.getValidActions();
 
             if (hasPending[p]) {
@@ -439,7 +603,18 @@ void trainPokerAgent(PokerDQNAgent& agent, int numEpisodes, std::mt19937& rng) {
                 });
             }
 
-            int action = agent.selectAction(s, valids, rng);
+            int action = -1;
+            std::uniform_real_distribution<float> exploreDist(0.0f, 1.0f);
+            if (exploreDist(rng) < agent.epsilon) {
+                std::uniform_real_distribution<float> choiceDist(0.0f, 1.0f);
+                if (choiceDist(rng) < 0.5f) {
+                    action = selectHeuristicAction(env, p, rng);
+                } else {
+                    action = selectRandomAction(valids, rng);
+                }
+            } else {
+                action = agent.selectActionGreedy(s, valids);
+            }
 
             pendingStates[p] = s;
             pendingActions[p] = action;
@@ -448,7 +623,7 @@ void trainPokerAgent(PokerDQNAgent& agent, int numEpisodes, std::mt19937& rng) {
             auto [reward0, handEnded] = env.step(action, rng);
 
             if (handEnded) {
-                nn::Tensor termS = getPokerStateTensor(env, p);
+                nn::Tensor termS = getPokerStateTensor(env, p, rng);
                 std::vector<bool> dummyValids(3, false);
 
                 if (hasPending[0]) {
@@ -477,14 +652,16 @@ void trainPokerAgent(PokerDQNAgent& agent, int numEpisodes, std::mt19937& rng) {
         agent.epsilon = std::max(agent.epsilonMin, agent.epsilon * agent.epsilonDecay);
 
         if (agent.replayBuffer.size() >= (size_t)batchSize) {
-            agent.train(batchSize);
+            for (int t = 0; t < 4; ++t) {
+                agent.train(batchSize);
+            }
         }
 
         if ((ep + 1) % targetUpdateFreq == 0) {
             agent.updateTargetWeights(*agent.model, *agent.targetModel);
         }
 
-        if ((ep + 1) % 1000 == 0) {
+        if ((ep + 1) % 500 == 0) {
             auto elapsed = std::chrono::duration_cast<std::chrono::seconds>(
                 std::chrono::high_resolution_clock::now() - startTime).count();
             std::cout << "Episode " << ep + 1 << " / " << numEpisodes 
@@ -505,51 +682,44 @@ int selectRandomAction(const std::vector<bool>& valids, std::mt19937& rng) {
     return choices[dist(rng)];
 }
 
-int selectHeuristicAction(const LeducHoldemEnv& env, int playerIdx, std::mt19937& rng) {
+int selectHeuristicAction(TexasHoldemEnv& env, int playerIdx, std::mt19937& rng) {
     auto valids = env.getValidActions();
-    int privRank = (env.privateCards[playerIdx] % 3) + 1;
+    float winProb = estimateEquity(env.privateCards[playerIdx], env.communityCards, rng);
     bool callReq = (env.commitments[1 - playerIdx] > env.commitments[playerIdx]);
     
-    if (env.communityCard != -1) {
-        int commRank = (env.communityCard % 3) + 1;
-        if (privRank == commRank) {
-            return valids[2] ? 2 : 1; // Raise pair
-        }
-        if (privRank == 3) {
-            std::uniform_real_distribution<float> dist(0.0f, 1.0f);
-            if (dist(rng) < 0.6f && valids[2]) return 2;
-            return 1;
-        } else if (privRank == 2) {
-            return 1;
-        } else {
-            return callReq ? 0 : 1;
-        }
+    if (winProb > 0.65f) {
+        return valids[2] ? 2 : 1; // Bet/Raise aggressively
+    } else if (winProb > 0.45f) {
+        return 1; // passive call/check
     } else {
-        if (privRank == 3) {
-            return valids[2] ? 2 : 1;
-        } else if (privRank == 2) {
-            return 1;
-        } else {
-            if (callReq) {
-                std::uniform_real_distribution<float> dist(0.0f, 1.0f);
-                if (dist(rng) < 0.8f) return 0; // fold 80%
-                return 1; // call 20%
-            }
-            return 1;
+        if (callReq) {
+            std::uniform_real_distribution<float> dist(0.0f, 1.0f);
+            if (dist(rng) < 0.90f) return 0; // fold 90%
+            return 1; // call 10% (bluff)
         }
+        return 1;
     }
 }
 
-// Showdown card print helper
+// Card print unicode mapping
 std::string cardString(int card) {
     if (card == -1) return "[Hidden]";
     std::string rankStr = "";
-    int rank = card % 3;
-    if (rank == 0) rankStr = "J";
-    else if (rank == 1) rankStr = "Q";
-    else rankStr = "K";
+    int rank = card % 13;
+    if (rank < 8) rankStr = std::to_string(rank + 2);
+    else if (rank == 8) rankStr = "10";
+    else if (rank == 9) rankStr = "J";
+    else if (rank == 10) rankStr = "Q";
+    else if (rank == 11) rankStr = "K";
+    else rankStr = "A";
     
-    std::string suitStr = (card < 3) ? "♠" : "♣";
+    int suit = card / 13;
+    std::string suitStr = "";
+    if (suit == 0) suitStr = "♠";
+    else if (suit == 1) suitStr = "♥";
+    else if (suit == 2) suitStr = "♦";
+    else suitStr = "♣";
+    
     return "[" + rankStr + suitStr + "]";
 }
 
@@ -557,9 +727,9 @@ std::string cardString(int card) {
 void evaluateAgent(PokerDQNAgent& agent, int numHands, std::mt19937& rng) {
     std::cout << "\nEvaluating Q-learning Poker Agent against baselines (" << numHands << " hands)..." << std::endl;
 
-    // 1. Vs. Random
+    // 1. Vs. Random Bot
     {
-        LeducHoldemEnv env;
+        TexasHoldemEnv env;
         float totalProfit = 0.0f;
         int agentWins = 0;
         int opponentWins = 0;
@@ -575,7 +745,7 @@ void evaluateAgent(PokerDQNAgent& agent, int numHands, std::mt19937& rng) {
                 int action = -1;
 
                 if (active == agentSide) {
-                    nn::Tensor s = getPokerStateTensor(env, agentSide);
+                    nn::Tensor s = getPokerStateTensor(env, agentSide, rng);
                     action = agent.selectActionGreedy(s, valids);
                 } else {
                     action = selectRandomAction(valids, rng);
@@ -599,9 +769,9 @@ void evaluateAgent(PokerDQNAgent& agent, int numHands, std::mt19937& rng) {
         std::cout << "  Win Rate (excl. ties): " << (static_cast<float>(agentWins) / (agentWins + opponentWins) * 100.0f) << "%" << std::endl;
     }
 
-    // 2. Vs. Heuristic
+    // 2. Vs. Heuristic Bot
     {
-        LeducHoldemEnv env;
+        TexasHoldemEnv env;
         float totalProfit = 0.0f;
         int agentWins = 0;
         int opponentWins = 0;
@@ -617,7 +787,7 @@ void evaluateAgent(PokerDQNAgent& agent, int numHands, std::mt19937& rng) {
                 int action = -1;
 
                 if (active == agentSide) {
-                    nn::Tensor s = getPokerStateTensor(env, agentSide);
+                    nn::Tensor s = getPokerStateTensor(env, agentSide, rng);
                     action = agent.selectActionGreedy(s, valids);
                 } else {
                     action = selectHeuristicAction(env, 1 - agentSide, rng);
@@ -643,17 +813,30 @@ void evaluateAgent(PokerDQNAgent& agent, int numHands, std::mt19937& rng) {
     }
 }
 
-// Interactive Mode
+// Hand description formatter
+std::string getHandDesc(int cat) {
+    if (cat == 8) return "Straight Flush";
+    if (cat == 7) return "Four of a Kind";
+    if (cat == 6) return "Full House";
+    if (cat == 5) return "Flush";
+    if (cat == 4) return "Straight";
+    if (cat == 3) return "Three of a Kind";
+    if (cat == 2) return "Two Pair";
+    if (cat == 1) return "One Pair";
+    return "High Card";
+}
+
+// Interactive Play Loop
 void playInteractive(PokerDQNAgent& agent, std::mt19937& rng) {
     std::cout << "\n=============================================" << std::endl;
-    std::cout << "  Interactive Mode: Heads-Up Leduc Hold'em" << std::endl;
+    std::cout << "  Interactive Mode: Heads-Up Texas Hold'em" << std::endl;
     std::cout << "=============================================" << std::endl;
     std::cout << "You will play against the trained DQN Agent." << std::endl;
-    std::cout << "Card Symbols: J=Jack, Q=Queen, K=King" << std::endl;
-    std::cout << "Suits: ♠ (Spade), ♣ (Club)" << std::endl;
+    std::cout << "Blinds: SB=1 chip, BB=2 chips." << std::endl;
+    std::cout << "Limit Stakes: 2 chips preflop/flop, 4 chips turn/river." << std::endl;
     std::cout << "=============================================" << std::endl;
 
-    LeducHoldemEnv env;
+    TexasHoldemEnv env;
     std::uniform_int_distribution<int> sideDist(0, 1);
     
     while (true) {
@@ -663,22 +846,28 @@ void playInteractive(PokerDQNAgent& agent, std::mt19937& rng) {
         int agentSide = 1 - humanSide;
 
         std::cout << "You are Player " << humanSide << ". DQN Agent is Player " << agentSide << "." << std::endl;
-        std::cout << "Your private card: " << cardString(env.privateCards[humanSide]) << std::endl;
-        std::cout << "Antes posted. Pot: " << env.pot << " chips." << std::endl;
+        std::cout << "Your private cards: " << cardString(env.privateCards[humanSide][0]) 
+                  << " " << cardString(env.privateCards[humanSide][1]) << std::endl;
+        std::cout << "Antes/Blinds posted. Pot: " << env.pot << " chips." << std::endl;
 
         while (!env.done) {
             int active = env.activePlayer;
             auto valids = env.getValidActions();
 
-            if (env.communityCard != -1) {
-                std::cout << "\n[Round 2] Community Card: " << cardString(env.communityCard) << " | Pot: " << env.pot << " chips" << std::endl;
+            if (!env.communityCards.empty()) {
+                std::cout << "\n[Community Cards]: ";
+                for (int c : env.communityCards) {
+                    std::cout << cardString(c) << " ";
+                }
+                std::cout << " | Pot: " << env.pot << " chips" << std::endl;
             }
 
             if (active == humanSide) {
-                std::cout << "\nYour Turn! Select Action:" << std::endl;
+                float equity = estimateEquity(env.privateCards[humanSide], env.communityCards, rng);
+                std::cout << "\nYour Turn! (Estimated Win Equity: " << std::fixed << std::setprecision(1) << (equity * 100.0f) << "%)" << std::endl;
                 if (valids[0]) std::cout << "0. Fold" << std::endl;
                 std::cout << "1. Check / Call (commit to match opponent's " << env.commitments[agentSide] << " chips)" << std::endl;
-                if (valids[2]) std::cout << "2. Bet / Raise (bet size " << ((env.round == 1) ? 1 : 2) << " chips)" << std::endl;
+                if (valids[2]) std::cout << "2. Bet / Raise (size " << ((env.round <= 2) ? 2 : 4) << " chips)" << std::endl;
                 
                 int choice = -1;
                 while (true) {
@@ -696,7 +885,7 @@ void playInteractive(PokerDQNAgent& agent, std::mt19937& rng) {
                 std::cout << "You chose: " << (choice == 0 ? "Fold" : (choice == 1 ? "Check/Call" : "Bet/Raise")) << std::endl;
                 
             } else {
-                nn::Tensor s = getPokerStateTensor(env, agentSide);
+                nn::Tensor s = getPokerStateTensor(env, agentSide, rng);
                 int action = agent.selectActionGreedy(s, valids);
                 env.step(action, rng);
                 std::cout << "Agent chose: " << (action == 0 ? "Fold" : (action == 1 ? "Check/Call" : "Bet/Raise")) << std::endl;
@@ -704,15 +893,34 @@ void playInteractive(PokerDQNAgent& agent, std::mt19937& rng) {
         }
 
         std::cout << "\n--- Hand Finished ---" << std::endl;
-        std::cout << "Your private card: " << cardString(env.privateCards[humanSide]) << std::endl;
-        std::cout << "Agent's private card: " << cardString(env.privateCards[agentSide]) << std::endl;
-        if (env.communityCard != -1) {
-            std::cout << "Community Card: " << cardString(env.communityCard) << std::endl;
+        std::cout << "Your private cards: " << cardString(env.privateCards[humanSide][0]) << " " << cardString(env.privateCards[humanSide][1]) << std::endl;
+        std::cout << "Agent's private cards: " << cardString(env.privateCards[agentSide][0]) << " " << cardString(env.privateCards[agentSide][1]) << std::endl;
+        
+        if (!env.communityCards.empty()) {
+            std::cout << "Community Cards: ";
+            for (int c : env.communityCards) std::cout << cardString(c) << " ";
+            std::cout << std::endl;
         }
         
         float finalPay0 = env.evaluateShowdown();
         float humanProfit = (humanSide == 0) ? finalPay0 : -finalPay0;
         
+        // Output showdown hand ranks if showdown occurred
+        if (env.communityCards.size() == 5 && finalPay0 != -99.0f) { // fold would not reach 5 comm without check calls but if they reached showdown:
+            std::vector<int> my7 = env.communityCards;
+            my7.push_back(env.privateCards[humanSide][0]);
+            my7.push_back(env.privateCards[humanSide][1]);
+            
+            std::vector<int> opp7 = env.communityCards;
+            opp7.push_back(env.privateCards[agentSide][0]);
+            opp7.push_back(env.privateCards[agentSide][1]);
+            
+            auto valMy = evaluate7CardHand(my7);
+            auto valOpp = evaluate7CardHand(opp7);
+            std::cout << "Your Best Combination: " << getHandDesc(valMy.category) << std::endl;
+            std::cout << "Agent's Best Combination: " << getHandDesc(valOpp.category) << std::endl;
+        }
+
         if (humanProfit > 0.05f) {
             std::cout << "🎉 You won " << humanProfit << " chips!" << std::endl;
         } else if (humanProfit < -0.05f) {
@@ -732,19 +940,19 @@ void playInteractive(PokerDQNAgent& agent, std::mt19937& rng) {
 }
 
 int main() {
-    nn::Device::setActive(nn::Device::cpu());
     std::signal(SIGINT, handleRLSigInt);
     std::mt19937 rng(42);
+    nn::Device::setActive(nn::Device::cpu());
 
     std::cout << "==========================================================" << std::endl;
-    std::cout << "   Poker DQN Reinforcement Learning Demo (Leduc Hold'em)" << std::endl;
+    std::cout << "   Heads-Up Texas Hold'em DQN Reinforcement Learning" << std::endl;
     std::cout << "==========================================================" << std::endl;
-    std::cout << "This agent learns optimal betting, calling, and folding" << std::endl;
-    std::cout << "policies via self-play without any external guidance!" << std::endl;
+    std::cout << "This agent learns betting strategies on a 52-card deck" << std::endl;
+    std::cout << "using Monte Carlo rollouts for hand equity estimation." << std::endl;
     std::cout << "==========================================================" << std::endl;
 
-    int numEpisodes = 25000;
-    std::cout << "Enter training episodes (default 25000): ";
+    int numEpisodes = 15000;
+    std::cout << "Enter training episodes (default 15000): ";
     std::string input;
     std::getline(std::cin, input);
     if (!input.empty()) {
@@ -752,7 +960,7 @@ int main() {
         ss >> numEpisodes;
     }
 
-    PokerDQNAgent agent(15, 3, numEpisodes);
+    PokerDQNAgent agent(11, 3, numEpisodes);
     trainPokerAgent(agent, numEpisodes, rng);
 
     evaluateAgent(agent, 1000, rng);

@@ -192,13 +192,15 @@
 ---
 
 ## Phase 10: Poker Reinforcement Learning Agent
-> **Goal**: Train a DQN agent via self-play to play Heads-Up Leduc Hold'em competitively.
+> **Goal**: Train a DQN agent via self-play to play Heads-Up Limit Texas Hold'em competitively.
 
-- [x] **10.1** Implement `LeducHoldemEnv` supporting multi-agent turn-based poker, betting limits, and showdowns
-- [x] **10.2** Implement `PokerDQNAgent` using custom library networks with action masking
-- [x] **10.3** Implement self-play training loop with turn-based MDP experience mapping
-- [x] **10.4** Implement baseline evaluation benchmarks against Random and Heuristic bots
-- [x] **10.5** Implement interactive Heads-Up terminal play mode for human-vs-agent games
-- [x] **10.6** Git commit: `feat: Phase 10 complete — Poker Reinforcement Learning agent`
+- [x] **10.1** Implement `evaluate5CardHand` and `evaluate7CardHand` C++ hand evaluators
+- [x] **10.2** Implement `TexasHoldemEnv` card deck, deal, Blinds, and betting round caps (Pre-flop, Flop, Turn, River)
+- [x] **10.3** Implement Monte Carlo rollout equity estimator inside the environment
+- [x] **10.4** Map 11-dimensional state representation vector using hand equity and game features
+- [x] **10.5** Implement self-play training loop with turn-based MDP experience mapping
+- [x] **10.6** Implement evaluation benchmarks against Random and Heuristic bots
+- [x] **10.7** Implement interactive heads-up terminal play mode for Texas Hold'em
+- [x] **10.8** Git commit: `feat: Phase 10 complete — Texas Hold'em Reinforcement Learning agent`
 
 

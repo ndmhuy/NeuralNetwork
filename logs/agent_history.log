@@ -481,4 +481,20 @@ Summary of Changes:
 - Verified compilation and confirmed training convergence (15,000 episodes in under 10 seconds, achieving positive profit vs. Random Bot).
 - Implemented a complete interactive heads-up terminal play loop for human-vs-agent.
 ---
-
+[2026-07-11 20:45:00] Task: Texas Hold'em RL and Expert-Guided Exploration
+Prompt: is it poker, I want the 5 card with turns,... And its outcome is not good enough
+Files Modified:
+- src/poker_rl.cpp
+- TASKS.md
+- README.md
+- prompts.md
+- logs/agent_history.log
+Summary of Changes:
+- Upgraded the poker environment from Leduc Hold'em to full Heads-Up Limit Texas Hold'em (4 betting rounds: Pre-flop, Flop, Turn, River).
+- Implemented 5-card/7-card hand combination evaluators (Straight Flush down to High Card).
+- Implemented a fast Monte Carlo equity rollout estimator (50 samples per decision step) to compute winning probability features.
+- Designed an 11-dimensional state feature vector (equity, rounds, commitments, call costs, hand category).
+- Added expert-guided exploration (50% chance to follow Heuristic Bot actions during exploration) and tuned gamma to 0.95.
+- Increased sample efficiency to 4 network updates per episode.
+- Verified successful convergence, achieving +0.908 average profit against a Random Bot and a competitive 47% win rate against Heuristic Bot.
+---
