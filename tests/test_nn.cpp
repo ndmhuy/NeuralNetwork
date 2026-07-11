@@ -12,6 +12,7 @@
 #include "nn/Module/Sequential.hpp"
 #include "nn/Module/Dropout.hpp"
 #include "nn/Module/BatchNorm.hpp"
+#include "nn/Module/ResidualBlock.hpp"
 #include "nn/Optim/SGD.hpp"
 #include "nn/Autograd/NoGrad.hpp"
 #include "nn/Loss/MSELoss.hpp"
@@ -566,6 +567,130 @@ bool test_batchnorm() {
     return true;
 }
 
+// ── Test 13: ResidualBlock (Identity Skip Connection) ──
+bool test_residual_block() {
+    // Create an input tensor [2, 2]
+    nn::Tensor input({1.0f, 2.0f, 3.0f, 4.0f}, {2, 2});
+    input.setRequiresGrad(true);
+
+    // Create a 2x2 linear layer to wrap
+    auto linear = std::make_unique<nn::Linear>(2, 2);
+    
+    // Set weights and bias to deterministic values for analytical check
+    auto params = linear->parameters();
+    nn::Tensor& weights = *params[0];
+    nn::Tensor& bias = *params[1];
+    
+    weights.fill(0.0f);
+    weights.rawData()[0] = 1.0f; // weights[0][0] = 1
+    weights.rawData()[3] = 1.0f; // weights[1][1] = 1
+    bias.fill(0.0f);
+
+    auto block = std::make_unique<nn::ResidualBlock>(std::move(linear));
+
+    // Forward: y = x + Linear(x)
+    // Linear(x) = x * W + b. Since W is Identity, Linear(x) = x.
+    // Therefore, y = x + x = 2x.
+    nn::Tensor output = block->forward(input);
+
+    ASSERT_EQ(output.shape()[0], 2);
+    ASSERT_EQ(output.shape()[1], 2);
+    ASSERT_FLOAT_EQ(output.flat(0), 2.0f, 1e-5f);
+    ASSERT_FLOAT_EQ(output.flat(1), 4.0f, 1e-5f);
+    ASSERT_FLOAT_EQ(output.flat(2), 6.0f, 1e-5f);
+    ASSERT_FLOAT_EQ(output.flat(3), 8.0f, 1e-5f);
+
+    // Backward: dy = [1, 1, 1, 1]
+    nn::Tensor gradOutput({1.0f, 1.0f, 1.0f, 1.0f}, {2, 2});
+    output.backward(gradOutput);
+
+    // Verify input gradient: dy/dx = 1 + dLinear(x)/dx = 1 + W^T = 1 + I = 2 * I.
+    // So gradInput = 2 * gradOutput = [2, 2, 2, 2].
+    ASSERT_TRUE(input.grad() != nullptr);
+    ASSERT_FLOAT_EQ(input.grad()->flat(0), 2.0f, 1e-5f);
+    ASSERT_FLOAT_EQ(input.grad()->flat(1), 2.0f, 1e-5f);
+    ASSERT_FLOAT_EQ(input.grad()->flat(2), 2.0f, 1e-5f);
+    ASSERT_FLOAT_EQ(input.grad()->flat(3), 2.0f, 1e-5f);
+
+    // Verify parameter gradients: dL/dW = x^T * gradOutput.
+    // x = [1, 2; 3, 4], x^T = [1, 3; 2, 4].
+    // x^T * gradOutput = [1*1+3*1, 1*1+3*1; 2*1+4*1, 2*1+4*1] = [4, 4; 6, 6].
+    ASSERT_TRUE(weights.grad() != nullptr);
+    ASSERT_FLOAT_EQ(weights.grad()->flat(0), 4.0f, 1e-5f);
+    ASSERT_FLOAT_EQ(weights.grad()->flat(1), 4.0f, 1e-5f);
+    ASSERT_FLOAT_EQ(weights.grad()->flat(2), 6.0f, 1e-5f);
+    ASSERT_FLOAT_EQ(weights.grad()->flat(3), 6.0f, 1e-5f);
+
+    // dL/db = sum along batch: [2, 2].
+    ASSERT_TRUE(bias.grad() != nullptr);
+    ASSERT_FLOAT_EQ(bias.grad()->flat(0), 2.0f, 1e-5f);
+    ASSERT_FLOAT_EQ(bias.grad()->flat(1), 2.0f, 1e-5f);
+
+    return true;
+}
+
+// ── Test 14: ResidualBlock (With Projection Shortcut & Finite Difference Grad Check) ──
+bool test_residual_block_projection() {
+    nn::Tensor input({
+        1.0f, 2.0f, 3.0f,
+        4.0f, 5.0f, 6.0f
+    }, {2, 3});
+    input.setRequiresGrad(true);
+
+    auto linear = std::make_unique<nn::Linear>(3, 2);
+    auto shortcut = std::make_unique<nn::Linear>(3, 2);
+
+    auto linear_params = linear->parameters();
+    nn::Tensor& lw = *linear_params[0];
+    nn::Tensor& lb = *linear_params[1];
+    lw.fill(0.1f);
+    lb.fill(0.2f);
+
+    auto shortcut_params = shortcut->parameters();
+    nn::Tensor& sw = *shortcut_params[0];
+    nn::Tensor& sb = *shortcut_params[1];
+    sw.fill(0.3f);
+    sb.fill(0.4f);
+
+    auto block = std::make_unique<nn::ResidualBlock>(std::move(linear), std::move(shortcut));
+
+    // Forward
+    nn::Tensor output = block->forward(input);
+    ASSERT_EQ(output.shape()[0], 2);
+    ASSERT_EQ(output.shape()[1], 2);
+
+    // Backward
+    nn::Tensor gradOutput({1.5f, 2.5f, -0.5f, 0.5f}, {2, 2});
+    output.backward(gradOutput);
+
+    // Get analytical gradient of shortcut weight at index 2
+    float analyticalGrad = sw.grad()->flat(2);
+
+    // Finite difference check
+    float eps = 1e-4f;
+    float originalVal = sw.flat(2);
+
+    // f(w + eps)
+    sw.flat(2) = originalVal + eps;
+    nn::Tensor outPlus = block->forward(input);
+    float lossPlus = 0.0f;
+    for (int i = 0; i < 4; ++i) lossPlus += outPlus.flat(i) * gradOutput.flat(i);
+
+    // f(w - eps)
+    sw.flat(2) = originalVal - eps;
+    nn::Tensor outMinus = block->forward(input);
+    float lossMinus = 0.0f;
+    for (int i = 0; i < 4; ++i) lossMinus += outMinus.flat(i) * gradOutput.flat(i);
+
+    sw.flat(2) = originalVal; // restore
+
+    float numericalGrad = (lossPlus - lossMinus) / (2.0f * eps);
+    float diff = std::abs(analyticalGrad - numericalGrad);
+    ASSERT_TRUE(diff < 1e-2f);
+
+    return true;
+}
+
 int main() {
     std::cout << "========================================================\n";
     std::cout << "                NN LIBRARY UNIT TESTS                   \n";
@@ -583,6 +708,8 @@ int main() {
     RUN_TEST(test_losses);
     RUN_TEST(test_dropout);
     RUN_TEST(test_batchnorm);
+    RUN_TEST(test_residual_block);
+    RUN_TEST(test_residual_block_projection);
 
     std::cout << "========================================================\n";
     std::cout << "              ALL TESTS PASSED SUCCESSFULLY!            \n";

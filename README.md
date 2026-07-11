@@ -17,7 +17,7 @@ The library compiles and fully supports:
 
 - **Tensor System**: N-dimensional tensors with shared storage (Flyweight), zero-copy views, reshape/view (PyTorch semantics), contiguous(), clone(), lazy expression templates
 - **Compute Backend**: Abstract Backend → CPUBackend (NEON SIMD, ThreadPool parallelFor) & MetalBackend (GPU matrix math)
-- **Neural Network Layers**: Linear (Xavier init), Activation (ReLU, Sigmoid, Tanh, LeakyReLU, Softmax), ResidualBlock (Skip connection)
+- **Neural Network Layers**: Linear (Xavier init), Activation (ReLU, Sigmoid, Tanh, LeakyReLU, Softmax), Dropout, BatchNorm, ResidualBlock (identity and projection skip connections)
 - **Model**: Sequential (Chain of Responsibility with unique_ptr<Module>)
 - **Optimizer**: SGD with optional momentum, zeroGrad
 - **Loss Functions**: Loss (abstract) → MSELoss, CrossEntropyLoss
@@ -27,7 +27,6 @@ The library compiles and fully supports:
 
 ## Features (Planned)
 
-- **More Layers**: Dropout, BatchNorm
 - **More Optimizers**: Adam
 - **Convolutional Neural Networks (CNN)**: Spatial convs and pooling
 - **Recurrent Neural Networks (RNN & LSTM)**: Sequence modeling and BPTT

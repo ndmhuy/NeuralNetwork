@@ -100,7 +100,7 @@
 - [x] **3.5.9** Remove layer-private `weightGrad_`, `biasGrad_`, `lastInput_` from `Linear` (cleanup)
   - Grads live in `AutogradMeta`
 - [x] **3.5.10** Verify hybrid system: numerical gradient check confirms identical results to old manual system (ε=1e-4)
-- [ ] **3.5.11** Demo: ResNet-style skip connection — `output = block(x) + x` — verify autograd routes gradients through both paths
+- [x] **3.5.11** Demo: ResNet-style skip connection — `output = block(x) + x` — verify autograd routes gradients through both paths
 - [x] **3.5.12** Git commit: `feat: Phase 3.5 complete — hybrid module-autograd integration`
 
 ---
