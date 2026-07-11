@@ -189,4 +189,16 @@
 - [x] **9.5** Implement interactive terminal loop for custom matrix input
 - [x] **9.6** Git commit: `feat: Phase 9 complete — Gaussian Elimination RL agent`
 
+---
+
+## Phase 10: Poker Reinforcement Learning Agent
+> **Goal**: Train a DQN agent via self-play to play Heads-Up Leduc Hold'em competitively.
+
+- [x] **10.1** Implement `LeducHoldemEnv` supporting multi-agent turn-based poker, betting limits, and showdowns
+- [x] **10.2** Implement `PokerDQNAgent` using custom library networks with action masking
+- [x] **10.3** Implement self-play training loop with turn-based MDP experience mapping
+- [x] **10.4** Implement baseline evaluation benchmarks against Random and Heuristic bots
+- [x] **10.5** Implement interactive Heads-Up terminal play mode for human-vs-agent games
+- [x] **10.6** Git commit: `feat: Phase 10 complete — Poker Reinforcement Learning agent`
+
 

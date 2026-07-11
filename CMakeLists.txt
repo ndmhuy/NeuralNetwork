@@ -19,6 +19,7 @@ list(REMOVE_ITEM LIB_SRC_FILES "${CMAKE_CURRENT_SOURCE_DIR}/src/benchmark.cpp")
 list(REMOVE_ITEM LIB_SRC_FILES "${CMAKE_CURRENT_SOURCE_DIR}/src/quant.cpp")
 list(REMOVE_ITEM LIB_SRC_FILES "${CMAKE_CURRENT_SOURCE_DIR}/src/protein.cpp")
 list(REMOVE_ITEM LIB_SRC_FILES "${CMAKE_CURRENT_SOURCE_DIR}/src/gaussian_rl.cpp")
+list(REMOVE_ITEM LIB_SRC_FILES "${CMAKE_CURRENT_SOURCE_DIR}/src/poker_rl.cpp")
 
 # Create the main executable
 add_executable(nn_demo ${LIB_SRC_FILES} src/main.cpp)
@@ -70,6 +71,10 @@ target_link_libraries(protein_demo ${METAL_LIBRARY} ${FOUNDATION_LIBRARY} ${QUAR
 # Create the gaussian rl demo executable
 add_executable(gaussian_rl_demo ${LIB_SRC_FILES} src/gaussian_rl.cpp)
 target_link_libraries(gaussian_rl_demo ${METAL_LIBRARY} ${FOUNDATION_LIBRARY} ${QUARTZCORE_LIBRARY})
+
+# Create the poker rl demo executable
+add_executable(poker_rl_demo ${LIB_SRC_FILES} src/poker_rl.cpp)
+target_link_libraries(poker_rl_demo ${METAL_LIBRARY} ${FOUNDATION_LIBRARY} ${QUARTZCORE_LIBRARY})
 
 
 

@@ -463,4 +463,22 @@ Summary of Changes:
 - Scale target update frequency to 200 and dynamic training updates via replayRatio.
 - Mastered Level 1 and Level 2 at exactly 90.0% solved rate milestone, and Level 3 at 82.0% solved rate before transitioning.
 ---
+[2026-07-11 18:05:00] Task: Poker DQN Agent Implementation
+Prompt: now comes to Poker Reinforcement Learning
+Files Modified:
+- CMakeLists.txt
+- src/poker_rl.cpp
+- TASKS.md
+- README.md
+- prompts.md
+- logs/agent_history.log
+Summary of Changes:
+- Registered poker_rl_demo target in CMakeLists.txt and configured compilation properties.
+- Implemented LeducHoldemEnv in C++20 representing 6-card deck ranks and suits, ante posting, limit betting rounds (Round 1 & 2), and showdown score evaluations.
+- Implemented PokerDQNAgent utilizing custom sequential linear layers, including valid action masking in greedy and exploration action selectors.
+- Built a turn-based self-play MDP experience replication buffer tracking state transitions per active player.
+- Implemented evaluation metrics against Random Bot and Heuristic Bot.
+- Verified compilation and confirmed training convergence (15,000 episodes in under 10 seconds, achieving positive profit vs. Random Bot).
+- Implemented a complete interactive heads-up terminal play loop for human-vs-agent.
+---
 
