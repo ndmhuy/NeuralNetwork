@@ -17,6 +17,11 @@
 #include "nn/Autograd/NoGrad.hpp"
 #include "nn/Loss/MSELoss.hpp"
 #include "nn/Loss/CrossEntropyLoss.hpp"
+#include "nn/Optim/Adam.hpp"
+#include "nn/Module/SequentialBuilder.hpp"
+#include "nn/Training/Callback.hpp"
+#include "nn/Training/Checkpoint.hpp"
+#include "nn/Data/DataLoader.hpp"
 
 // ── Custom Assertion Harness ──
 #define ASSERT_TRUE(cond) \
@@ -691,6 +696,85 @@ bool test_residual_block_projection() {
     return true;
 }
 
+// ── Test 15: Adam Optimizer ──
+bool test_adam_optimizer() {
+    nn::Tensor param({1.0f, 2.0f}, {1, 2});
+    param.setRequiresGrad(true);
+    
+    nn::Tensor grad({0.1f, -0.2f}, {1, 2});
+    param.setGrad(std::make_shared<nn::Tensor>(grad));
+    
+    std::vector<nn::Tensor*> params = {&param};
+    nn::Adam optimizer(0.1f, 0.9f, 0.999f, 1e-8f);
+    
+    optimizer.step(params);
+    
+    // m1 = 0.9 * 0 + 0.1 * g = 0.1 * g = [0.01, -0.02]
+    // v1 = 0.999 * 0 + 0.001 * g^2 = [0.00001, 0.00004]
+    // m_hat = m1 / (1 - 0.9^1) = m1 / 0.1 = g = [0.1, -0.2]
+    // v_hat = v1 / (1 - 0.999^1) = v1 / 0.001 = g^2 = [0.01, 0.04]
+    // step = lr * m_hat / (sqrt(v_hat) + eps) = 0.1 * sign(g) = [0.1, -0.1]
+    // new_param = param - step = [1.0 - 0.1, 2.0 - (-0.1)] = [0.9, 2.1]
+    ASSERT_FLOAT_EQ(param.flat(0), 0.9f, 1e-4f);
+    ASSERT_FLOAT_EQ(param.flat(1), 2.1f, 1e-4f);
+    return true;
+}
+
+// ── Test 16: SequentialBuilder ──
+bool test_sequential_builder() {
+    nn::SequentialBuilder builder;
+    builder.add<nn::Linear>(10, 20)
+           .add<nn::BatchNorm>(20)
+           .add(nn::Activation::ReLU());
+    auto seq = builder.build();
+    ASSERT_TRUE(seq != nullptr);
+    ASSERT_EQ(seq->parameters().size(), 4); // 2 from Linear, 2 from BatchNorm
+    return true;
+}
+
+// ── Test 17: Checkpoint (Memento) ──
+bool test_checkpoint_memento() {
+    nn::Tensor w1({1.5f, -2.5f, 3.0f}, {1, 3});
+    nn::Tensor w2({0.5f, 1.2f, -0.8f}, {1, 3});
+    
+    std::string path = "test_checkpoint.bin";
+    std::vector<nn::Tensor*> params = {&w1, &w2};
+    
+    ASSERT_TRUE(nn::Checkpoint::save(path, params));
+    
+    w1.fill(0.0f);
+    w2.fill(0.0f);
+    
+    ASSERT_TRUE(nn::Checkpoint::load(path, params));
+    
+    ASSERT_FLOAT_EQ(w1.flat(0), 1.5f, 1e-5f);
+    ASSERT_FLOAT_EQ(w1.flat(1), -2.5f, 1e-5f);
+    ASSERT_FLOAT_EQ(w2.flat(2), -0.8f, 1e-5f);
+    
+    std::remove(path.c_str());
+    return true;
+}
+
+// ── Test 18: DataLoader Iterator ──
+bool test_dataloader_iterator() {
+    std::vector<nn::DataSample> samples;
+    for (int i = 0; i < 10; ++i) {
+        nn::Tensor features({static_cast<float>(i)}, {1});
+        nn::Tensor label({static_cast<float>(i * 2)}, {1});
+        samples.push_back({features, label});
+    }
+    
+    nn::DataLoader loader(samples, 3);
+    
+    int batchCount = 0;
+    for (auto batch : loader) {
+        ASSERT_EQ(batch.size(), 3);
+        batchCount++;
+    }
+    ASSERT_EQ(batchCount, 3);
+    return true;
+}
+
 int main() {
     std::cout << "========================================================\n";
     std::cout << "                NN LIBRARY UNIT TESTS                   \n";
@@ -710,6 +794,10 @@ int main() {
     RUN_TEST(test_batchnorm);
     RUN_TEST(test_residual_block);
     RUN_TEST(test_residual_block_projection);
+    RUN_TEST(test_adam_optimizer);
+    RUN_TEST(test_sequential_builder);
+    RUN_TEST(test_checkpoint_memento);
+    RUN_TEST(test_dataloader_iterator);
 
     std::cout << "========================================================\n";
     std::cout << "              ALL TESTS PASSED SUCCESSFULLY!            \n";

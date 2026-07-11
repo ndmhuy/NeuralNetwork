@@ -65,16 +65,16 @@
 - [x] **3.10** Implement `CrossEntropyLoss` (with softmax + log-likelihood)
 - [x] **3.11** Implement `Dropout` layer (random mask during training, pass-through during eval)
 - [x] **3.12** Implement `BatchNorm` layer (running mean/var, gamma/beta)
-- [ ] **3.13** Implement `Adam` optimizer (moment estimates, bias correction)
-- [ ] **3.14** Implement `SequentialBuilder` (fluent API: `.add<Linear>(1,32).add(Activation::ReLU()).build()`)
-- [ ] **3.15** Implement `TrainingCallback` interface + `PrintLogger` + `EarlyStopping`
-- [ ] **3.16** Implement `Checkpoint` (save/load model weights to binary file)
+- [x] **3.13** Implement `Adam` optimizer (moment estimates, bias correction)
+- [x] **3.14** Implement `SequentialBuilder` (fluent API: `.add<Linear>(1,32).add(Activation::ReLU()).build()`)
+- [x] **3.15** Implement `TrainingCallback` interface + `PrintLogger` + `EarlyStopping`
+- [x] **3.16** Implement `Checkpoint` (save/load model weights to binary file)
 - [x] **3.17** Implement `Device` enum + factory (Device::cpu(), Device::metal())
-- [ ] **3.18** Implement `DataLoader` iterator (`begin()`/`end()`, range-for over batches)
+- [x] **3.18** Implement `DataLoader` iterator (`begin()`/`end()`, range-for over batches)
 - [x] **3.19** Add `LeakyReLU(alpha)` and `Softmax` activation functions
-- [ ] **3.20** Update `main.cpp` — demo all patterns with comments identifying each one
+- [x] **3.20** Update `main.cpp` — demo all patterns with comments identifying each one
 - [x] **3.21** Verify autograd gradients with numerical gradient check (ε=1e-4)
-- [ ] **3.22** Git commit: `feat: Phase 3 complete — 13 design patterns + autograd`
+- [x] **3.22** Git commit: `feat: Phase 3 complete — 13 design patterns + autograd`
 
 ---
 

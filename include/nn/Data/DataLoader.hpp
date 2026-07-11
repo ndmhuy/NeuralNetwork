@@ -34,6 +34,32 @@ public:
     // Direct access to individual sample (for single-sample training like C# Program.cs)
     const DataSample& operator[](int index) const;
 
+    // ── Iterator Pattern (Task 3.18) ──
+    class Iterator {
+    public:
+        Iterator(const DataLoader* loader, int batchIndex) : loader_(loader), batchIndex_(batchIndex) {}
+
+        std::vector<DataSample> operator*() const {
+            return loader_->getBatch(batchIndex_);
+        }
+
+        Iterator& operator++() {
+            batchIndex_++;
+            return *this;
+        }
+
+        bool operator!=(const Iterator& other) const {
+            return batchIndex_ != other.batchIndex_;
+        }
+
+    private:
+        const DataLoader* loader_;
+        int batchIndex_;
+    };
+
+    Iterator begin() const { return Iterator(this, 0); }
+    Iterator end() const { return Iterator(this, numBatches()); }
+
 private:
     std::vector<DataSample> samples_;
     int batchSize_;
