@@ -17,6 +17,20 @@ struct MetalBackendImpl {
     id<MTLComputePipelineState> scalarMulPSO;
     id<MTLComputePipelineState> scalarAddPSO;
     id<MTLComputePipelineState> matmulPSO;
+    id<MTLComputePipelineState> matmulTransAPSO;
+    id<MTLComputePipelineState> matmulTransBPSO;
+    id<MTLComputePipelineState> sgdStepPSO;
+    id<MTLComputePipelineState> adamStepPSO;
+    id<MTLComputePipelineState> mseLossPSO;
+    id<MTLComputePipelineState> mseLossGradPSO;
+    id<MTLComputePipelineState> crossEntropyLossPSO;
+    id<MTLComputePipelineState> crossEntropyLossGradPSO;
+    id<MTLComputePipelineState> bnStatsPSO;
+    id<MTLComputePipelineState> bnEvalStatsPSO;
+    id<MTLComputePipelineState> bnForwardPSO;
+    id<MTLComputePipelineState> bnBackwardStatsPSO;
+    id<MTLComputePipelineState> bnBackwardGradPSO;
+    id<MTLComputePipelineState> bnBackwardEvalGradPSO;
     
     // CPU fallback for unsupported operations
     CPUBackend cpuFallback;
@@ -54,6 +68,20 @@ struct MetalBackendImpl {
         scalarMulPSO = loadPSO(@"scalar_mul_array");
         scalarAddPSO = loadPSO(@"scalar_add_array");
         matmulPSO = loadPSO(@"matmul");
+        matmulTransAPSO = loadPSO(@"matmul_trans_a");
+        matmulTransBPSO = loadPSO(@"matmul_trans_b");
+        sgdStepPSO = loadPSO(@"sgd_step");
+        adamStepPSO = loadPSO(@"adam_step");
+        mseLossPSO = loadPSO(@"mse_loss");
+        mseLossGradPSO = loadPSO(@"mse_loss_grad");
+        crossEntropyLossPSO = loadPSO(@"cross_entropy_loss");
+        crossEntropyLossGradPSO = loadPSO(@"cross_entropy_loss_grad");
+        bnStatsPSO = loadPSO(@"batch_norm_stats");
+        bnEvalStatsPSO = loadPSO(@"batch_norm_eval_stats");
+        bnForwardPSO = loadPSO(@"batch_norm_forward");
+        bnBackwardStatsPSO = loadPSO(@"batch_norm_backward_stats");
+        bnBackwardGradPSO = loadPSO(@"batch_norm_backward_grad");
+        bnBackwardEvalGradPSO = loadPSO(@"batch_norm_backward_eval_grad");
     }
 
     void executeElementwise(id<MTLComputePipelineState> pso, const float* a, const float* b, float* out, int n) {
@@ -169,6 +197,544 @@ struct MetalBackendImpl {
             [commandBuffer waitUntilCompleted];
 
             memcpy(C, [bufferC contents], M * N * sizeof(float));
+        }
+    }
+
+    void matmulTransA(const float* A, const float* B, float* C, int M, int K, int N) {
+        if (M * N * K < 65536) {
+            cpuFallback.matmulTransA(std::span<const float>(A, K * M), std::span<const float>(B, K * N), std::span<float>(C, M * N), M, K, N);
+            return;
+        }
+
+        @autoreleasepool {
+            id<MTLCommandBuffer> commandBuffer = [commandQueue commandBuffer];
+            id<MTLComputeCommandEncoder> computeEncoder = [commandBuffer computeCommandEncoder];
+
+            [computeEncoder setComputePipelineState:matmulTransAPSO];
+
+            id<MTLBuffer> bufferA = [device newBufferWithBytes:A length:K * M * sizeof(float) options:MTLResourceStorageModeShared];
+            id<MTLBuffer> bufferB = [device newBufferWithBytes:B length:K * N * sizeof(float) options:MTLResourceStorageModeShared];
+            id<MTLBuffer> bufferC = [device newBufferWithLength:M * N * sizeof(float) options:MTLResourceStorageModeShared];
+
+            [computeEncoder setBuffer:bufferA offset:0 atIndex:0];
+            [computeEncoder setBuffer:bufferB offset:0 atIndex:1];
+            [computeEncoder setBuffer:bufferC offset:0 atIndex:2];
+            
+            uint32_t dims[3] = { (uint32_t)M, (uint32_t)K, (uint32_t)N };
+            [computeEncoder setBytes:dims length:sizeof(dims) atIndex:3];
+
+            MTLSize threadgroupSize = MTLSizeMake(16, 16, 1);
+            MTLSize gridSize = MTLSizeMake((N + 15) / 16 * 16, (M + 15) / 16 * 16, 1);
+
+            [computeEncoder dispatchThreads:gridSize threadsPerThreadgroup:threadgroupSize];
+            [computeEncoder endEncoding];
+
+            [commandBuffer commit];
+            [commandBuffer waitUntilCompleted];
+
+            memcpy(C, [bufferC contents], M * N * sizeof(float));
+        }
+    }
+
+    void matmulTransB(const float* A, const float* B, float* C, int M, int K, int N) {
+        if (M * N * K < 65536) {
+            cpuFallback.matmulTransB(std::span<const float>(A, M * K), std::span<const float>(B, N * K), std::span<float>(C, M * N), M, K, N);
+            return;
+        }
+
+        @autoreleasepool {
+            id<MTLCommandBuffer> commandBuffer = [commandQueue commandBuffer];
+            id<MTLComputeCommandEncoder> computeEncoder = [commandBuffer computeCommandEncoder];
+
+            [computeEncoder setComputePipelineState:matmulTransBPSO];
+
+            id<MTLBuffer> bufferA = [device newBufferWithBytes:A length:M * K * sizeof(float) options:MTLResourceStorageModeShared];
+            id<MTLBuffer> bufferB = [device newBufferWithBytes:B length:N * K * sizeof(float) options:MTLResourceStorageModeShared];
+            id<MTLBuffer> bufferC = [device newBufferWithLength:M * N * sizeof(float) options:MTLResourceStorageModeShared];
+
+            [computeEncoder setBuffer:bufferA offset:0 atIndex:0];
+            [computeEncoder setBuffer:bufferB offset:0 atIndex:1];
+            [computeEncoder setBuffer:bufferC offset:0 atIndex:2];
+            
+            uint32_t dims[3] = { (uint32_t)M, (uint32_t)K, (uint32_t)N };
+            [computeEncoder setBytes:dims length:sizeof(dims) atIndex:3];
+
+            MTLSize threadgroupSize = MTLSizeMake(16, 16, 1);
+            MTLSize gridSize = MTLSizeMake((N + 15) / 16 * 16, (M + 15) / 16 * 16, 1);
+
+            [computeEncoder dispatchThreads:gridSize threadsPerThreadgroup:threadgroupSize];
+            [computeEncoder endEncoding];
+
+            [commandBuffer commit];
+            [commandBuffer waitUntilCompleted];
+
+            memcpy(C, [bufferC contents], M * N * sizeof(float));
+        }
+    }
+
+    void sgdStep(float* param, const float* grad, float* velocity, float lr, float momentum, int n) {
+        if (n < 65536) {
+            cpuFallback.sgdStep(std::span<float>(param, n), std::span<const float>(grad, n),
+                                momentum > 0.0f ? std::span<float>(velocity, n) : std::span<float>(), lr, momentum);
+            return;
+        }
+
+        @autoreleasepool {
+            id<MTLCommandBuffer> commandBuffer = [commandQueue commandBuffer];
+            id<MTLComputeCommandEncoder> computeEncoder = [commandBuffer computeCommandEncoder];
+
+            [computeEncoder setComputePipelineState:sgdStepPSO];
+
+            id<MTLBuffer> bufferParam = [device newBufferWithBytes:param length:n * sizeof(float) options:MTLResourceStorageModeShared];
+            id<MTLBuffer> bufferGrad = [device newBufferWithBytes:grad length:n * sizeof(float) options:MTLResourceStorageModeShared];
+            
+            id<MTLBuffer> bufferVel = nil;
+            if (momentum > 0.0f) {
+                bufferVel = [device newBufferWithBytes:velocity length:n * sizeof(float) options:MTLResourceStorageModeShared];
+            } else {
+                bufferVel = [device newBufferWithLength:sizeof(float) options:MTLResourceStorageModeShared];
+            }
+
+            [computeEncoder setBuffer:bufferParam offset:0 atIndex:0];
+            [computeEncoder setBuffer:bufferGrad offset:0 atIndex:1];
+            [computeEncoder setBuffer:bufferVel offset:0 atIndex:2];
+            [computeEncoder setBytes:&lr length:sizeof(float) atIndex:3];
+            [computeEncoder setBytes:&momentum length:sizeof(float) atIndex:4];
+            uint uint_n = (uint)n;
+            [computeEncoder setBytes:&uint_n length:sizeof(uint) atIndex:5];
+
+            NSUInteger threadGroupSize = sgdStepPSO.maxTotalThreadsPerThreadgroup;
+            if (threadGroupSize > (NSUInteger)n) threadGroupSize = n;
+            MTLSize threadgroupSize = MTLSizeMake(threadGroupSize, 1, 1);
+            MTLSize gridSize = MTLSizeMake((n + threadGroupSize - 1) / threadGroupSize * threadGroupSize, 1, 1);
+
+            [computeEncoder dispatchThreads:gridSize threadsPerThreadgroup:threadgroupSize];
+            [computeEncoder endEncoding];
+
+            [commandBuffer commit];
+            [commandBuffer waitUntilCompleted];
+
+            memcpy(param, [bufferParam contents], n * sizeof(float));
+            if (momentum > 0.0f) {
+                memcpy(velocity, [bufferVel contents], n * sizeof(float));
+            }
+        }
+    }
+
+    void adamStep(float* param, const float* grad, float* m, float* v,
+                  float lr, float b1, float b2, float eps,
+                  float bc1, float bc2, int n) {
+        if (n < 65536) {
+            cpuFallback.adamStep(std::span<float>(param, n), std::span<const float>(grad, n),
+                                 std::span<float>(m, n), std::span<float>(v, n),
+                                 lr, b1, b2, eps, bc1, bc2, n);
+            return;
+        }
+
+        @autoreleasepool {
+            id<MTLCommandBuffer> commandBuffer = [commandQueue commandBuffer];
+            id<MTLComputeCommandEncoder> computeEncoder = [commandBuffer computeCommandEncoder];
+
+            [computeEncoder setComputePipelineState:adamStepPSO];
+
+            id<MTLBuffer> bufferParam = [device newBufferWithBytes:param length:n * sizeof(float) options:MTLResourceStorageModeShared];
+            id<MTLBuffer> bufferGrad = [device newBufferWithBytes:grad length:n * sizeof(float) options:MTLResourceStorageModeShared];
+            id<MTLBuffer> bufferM = [device newBufferWithBytes:m length:n * sizeof(float) options:MTLResourceStorageModeShared];
+            id<MTLBuffer> bufferV = [device newBufferWithBytes:v length:n * sizeof(float) options:MTLResourceStorageModeShared];
+
+            [computeEncoder setBuffer:bufferParam offset:0 atIndex:0];
+            [computeEncoder setBuffer:bufferGrad offset:0 atIndex:1];
+            [computeEncoder setBuffer:bufferM offset:0 atIndex:2];
+            [computeEncoder setBuffer:bufferV offset:0 atIndex:3];
+            [computeEncoder setBytes:&lr length:sizeof(float) atIndex:4];
+            [computeEncoder setBytes:&b1 length:sizeof(float) atIndex:5];
+            [computeEncoder setBytes:&b2 length:sizeof(float) atIndex:6];
+            [computeEncoder setBytes:&eps length:sizeof(float) atIndex:7];
+            [computeEncoder setBytes:&bc1 length:sizeof(float) atIndex:8];
+            [computeEncoder setBytes:&bc2 length:sizeof(float) atIndex:9];
+            uint uint_n = (uint)n;
+            [computeEncoder setBytes:&uint_n length:sizeof(uint) atIndex:10];
+
+            NSUInteger threadGroupSize = adamStepPSO.maxTotalThreadsPerThreadgroup;
+            if (threadGroupSize > (NSUInteger)n) threadGroupSize = n;
+            MTLSize threadgroupSize = MTLSizeMake(threadGroupSize, 1, 1);
+            MTLSize gridSize = MTLSizeMake((n + threadGroupSize - 1) / threadGroupSize * threadGroupSize, 1, 1);
+
+            [computeEncoder dispatchThreads:gridSize threadsPerThreadgroup:threadgroupSize];
+            [computeEncoder endEncoding];
+
+            [commandBuffer commit];
+            [commandBuffer waitUntilCompleted];
+
+            memcpy(param, [bufferParam contents], n * sizeof(float));
+            memcpy(m, [bufferM contents], n * sizeof(float));
+            memcpy(v, [bufferV contents], n * sizeof(float));
+        }
+    }
+
+    void mseLoss(const float* pred, const float* target, float& loss, int N) {
+        if (N < 65536) {
+            cpuFallback.mseLoss(std::span<const float>(pred, N), std::span<const float>(target, N), loss, N);
+            return;
+        }
+
+        @autoreleasepool {
+            id<MTLCommandBuffer> commandBuffer = [commandQueue commandBuffer];
+            id<MTLComputeCommandEncoder> computeEncoder = [commandBuffer computeCommandEncoder];
+
+            [computeEncoder setComputePipelineState:mseLossPSO];
+
+            id<MTLBuffer> bufferPred = [device newBufferWithBytes:pred length:N * sizeof(float) options:MTLResourceStorageModeShared];
+            id<MTLBuffer> bufferTarget = [device newBufferWithBytes:target length:N * sizeof(float) options:MTLResourceStorageModeShared];
+            
+            uint zero = 0;
+            id<MTLBuffer> bufferLoss = [device newBufferWithBytes:&zero length:sizeof(uint) options:MTLResourceStorageModeShared];
+
+            [computeEncoder setBuffer:bufferPred offset:0 atIndex:0];
+            [computeEncoder setBuffer:bufferTarget offset:0 atIndex:1];
+            [computeEncoder setBuffer:bufferLoss offset:0 atIndex:2];
+            uint uint_n = (uint)N;
+            [computeEncoder setBytes:&uint_n length:sizeof(uint) atIndex:3];
+
+            NSUInteger threadGroupSize = mseLossPSO.maxTotalThreadsPerThreadgroup;
+            if (threadGroupSize > (NSUInteger)N) threadGroupSize = N;
+            MTLSize threadgroupSize = MTLSizeMake(threadGroupSize, 1, 1);
+            MTLSize gridSize = MTLSizeMake((N + threadGroupSize - 1) / threadGroupSize * threadGroupSize, 1, 1);
+
+            [computeEncoder dispatchThreads:gridSize threadsPerThreadgroup:threadgroupSize];
+            [computeEncoder endEncoding];
+
+            [commandBuffer commit];
+            [commandBuffer waitUntilCompleted];
+
+            float sumVal = 0.0f;
+            memcpy(&sumVal, [bufferLoss contents], sizeof(float));
+            loss = sumVal / (2.0f * N);
+        }
+    }
+
+    void mseLossGrad(const float* pred, const float* target, float* grad, int N) {
+        if (N < 65536) {
+            cpuFallback.mseLossGrad(std::span<const float>(pred, N), std::span<const float>(target, N), std::span<float>(grad, N), N);
+            return;
+        }
+
+        @autoreleasepool {
+            id<MTLCommandBuffer> commandBuffer = [commandQueue commandBuffer];
+            id<MTLComputeCommandEncoder> computeEncoder = [commandBuffer computeCommandEncoder];
+
+            [computeEncoder setComputePipelineState:mseLossGradPSO];
+
+            id<MTLBuffer> bufferPred = [device newBufferWithBytes:pred length:N * sizeof(float) options:MTLResourceStorageModeShared];
+            id<MTLBuffer> bufferTarget = [device newBufferWithBytes:target length:N * sizeof(float) options:MTLResourceStorageModeShared];
+            id<MTLBuffer> bufferGrad = [device newBufferWithLength:N * sizeof(float) options:MTLResourceStorageModeShared];
+
+            [computeEncoder setBuffer:bufferPred offset:0 atIndex:0];
+            [computeEncoder setBuffer:bufferTarget offset:0 atIndex:1];
+            [computeEncoder setBuffer:bufferGrad offset:0 atIndex:2];
+            float invN = 1.0f / static_cast<float>(N);
+            [computeEncoder setBytes:&invN length:sizeof(float) atIndex:3];
+            uint uint_n = (uint)N;
+            [computeEncoder setBytes:&uint_n length:sizeof(uint) atIndex:4];
+
+            NSUInteger threadGroupSize = mseLossGradPSO.maxTotalThreadsPerThreadgroup;
+            if (threadGroupSize > (NSUInteger)N) threadGroupSize = N;
+            MTLSize threadgroupSize = MTLSizeMake(threadGroupSize, 1, 1);
+            MTLSize gridSize = MTLSizeMake((N + threadGroupSize - 1) / threadGroupSize * threadGroupSize, 1, 1);
+
+            [computeEncoder dispatchThreads:gridSize threadsPerThreadgroup:threadgroupSize];
+            [computeEncoder endEncoding];
+
+            [commandBuffer commit];
+            [commandBuffer waitUntilCompleted];
+
+            memcpy(grad, [bufferGrad contents], N * sizeof(float));
+        }
+    }
+
+    void crossEntropyLoss(const float* pred, const float* target, float& loss, int batchSize, int totalSize) {
+        if (totalSize < 65536) {
+            cpuFallback.crossEntropyLoss(std::span<const float>(pred, totalSize), std::span<const float>(target, totalSize), loss, batchSize);
+            return;
+        }
+
+        @autoreleasepool {
+            id<MTLCommandBuffer> commandBuffer = [commandQueue commandBuffer];
+            id<MTLComputeCommandEncoder> computeEncoder = [commandBuffer computeCommandEncoder];
+
+            [computeEncoder setComputePipelineState:crossEntropyLossPSO];
+
+            id<MTLBuffer> bufferPred = [device newBufferWithBytes:pred length:totalSize * sizeof(float) options:MTLResourceStorageModeShared];
+            id<MTLBuffer> bufferTarget = [device newBufferWithBytes:target length:totalSize * sizeof(float) options:MTLResourceStorageModeShared];
+            
+            uint zero = 0;
+            id<MTLBuffer> bufferLoss = [device newBufferWithBytes:&zero length:sizeof(uint) options:MTLResourceStorageModeShared];
+
+            [computeEncoder setBuffer:bufferPred offset:0 atIndex:0];
+            [computeEncoder setBuffer:bufferTarget offset:0 atIndex:1];
+            [computeEncoder setBuffer:bufferLoss offset:0 atIndex:2];
+            float eps = 1e-7f;
+            [computeEncoder setBytes:&eps length:sizeof(float) atIndex:3];
+            uint uint_n = (uint)totalSize;
+            [computeEncoder setBytes:&uint_n length:sizeof(uint) atIndex:4];
+
+            NSUInteger threadGroupSize = crossEntropyLossPSO.maxTotalThreadsPerThreadgroup;
+            if (threadGroupSize > (NSUInteger)totalSize) threadGroupSize = totalSize;
+            MTLSize threadgroupSize = MTLSizeMake(threadGroupSize, 1, 1);
+            MTLSize gridSize = MTLSizeMake((totalSize + threadGroupSize - 1) / threadGroupSize * threadGroupSize, 1, 1);
+
+            [computeEncoder dispatchThreads:gridSize threadsPerThreadgroup:threadgroupSize];
+            [computeEncoder endEncoding];
+
+            [commandBuffer commit];
+            [commandBuffer waitUntilCompleted];
+
+            float sumVal = 0.0f;
+            memcpy(&sumVal, [bufferLoss contents], sizeof(float));
+            loss = sumVal / batchSize;
+        }
+    }
+
+    void crossEntropyLossGrad(const float* pred, const float* target, float* grad, int batchSize, int totalSize) {
+        if (totalSize < 65536) {
+            cpuFallback.crossEntropyLossGrad(std::span<const float>(pred, totalSize), std::span<const float>(target, totalSize), std::span<float>(grad, totalSize), batchSize);
+            return;
+        }
+
+        @autoreleasepool {
+            id<MTLCommandBuffer> commandBuffer = [commandQueue commandBuffer];
+            id<MTLComputeCommandEncoder> computeEncoder = [commandBuffer computeCommandEncoder];
+
+            [computeEncoder setComputePipelineState:crossEntropyLossGradPSO];
+
+            id<MTLBuffer> bufferPred = [device newBufferWithBytes:pred length:totalSize * sizeof(float) options:MTLResourceStorageModeShared];
+            id<MTLBuffer> bufferTarget = [device newBufferWithBytes:target length:totalSize * sizeof(float) options:MTLResourceStorageModeShared];
+            id<MTLBuffer> bufferGrad = [device newBufferWithLength:totalSize * sizeof(float) options:MTLResourceStorageModeShared];
+
+            [computeEncoder setBuffer:bufferPred offset:0 atIndex:0];
+            [computeEncoder setBuffer:bufferTarget offset:0 atIndex:1];
+            [computeEncoder setBuffer:bufferGrad offset:0 atIndex:2];
+            float invB = 1.0f / static_cast<float>(batchSize);
+            [computeEncoder setBytes:&invB length:sizeof(float) atIndex:3];
+            float eps = 1e-7f;
+            [computeEncoder setBytes:&eps length:sizeof(float) atIndex:4];
+            uint uint_n = (uint)totalSize;
+            [computeEncoder setBytes:&uint_n length:sizeof(uint) atIndex:5];
+
+            NSUInteger threadGroupSize = crossEntropyLossGradPSO.maxTotalThreadsPerThreadgroup;
+            if (threadGroupSize > (NSUInteger)totalSize) threadGroupSize = totalSize;
+            MTLSize threadgroupSize = MTLSizeMake(threadGroupSize, 1, 1);
+            MTLSize gridSize = MTLSizeMake((totalSize + threadGroupSize - 1) / threadGroupSize * threadGroupSize, 1, 1);
+
+            [computeEncoder dispatchThreads:gridSize threadsPerThreadgroup:threadgroupSize];
+            [computeEncoder endEncoding];
+
+            [commandBuffer commit];
+            [commandBuffer waitUntilCompleted];
+
+            memcpy(grad, [bufferGrad contents], totalSize * sizeof(float));
+        }
+    }
+
+    void batchNormForward(const float* in, float* out,
+                          float* mean, float* var,
+                          float* xHat, float* stdInv,
+                          const float* gamma, const float* beta,
+                          float* runMean, float* runVar,
+                          int batch, int features, float eps, float momentum,
+                          bool training) {
+        if (batch * features < 65536) {
+            cpuFallback.batchNormForward(
+                std::span<const float>(in, batch * features), std::span<float>(out, batch * features),
+                std::span<float>(mean, features), std::span<float>(var, features),
+                std::span<float>(xHat, batch * features), std::span<float>(stdInv, features),
+                std::span<const float>(gamma, features), std::span<const float>(beta, features),
+                std::span<float>(runMean, features), std::span<float>(runVar, features),
+                batch, features, eps, momentum, training
+            );
+            return;
+        }
+
+        @autoreleasepool {
+            id<MTLCommandBuffer> commandBuffer = [commandQueue commandBuffer];
+            id<MTLComputeCommandEncoder> computeEncoder = [commandBuffer computeCommandEncoder];
+
+            id<MTLBuffer> bufferIn = [device newBufferWithBytes:in length:batch * features * sizeof(float) options:MTLResourceStorageModeShared];
+            id<MTLBuffer> bufferOut = [device newBufferWithLength:batch * features * sizeof(float) options:MTLResourceStorageModeShared];
+            id<MTLBuffer> bufferGamma = [device newBufferWithBytes:gamma length:features * sizeof(float) options:MTLResourceStorageModeShared];
+            id<MTLBuffer> bufferBeta = [device newBufferWithBytes:beta length:features * sizeof(float) options:MTLResourceStorageModeShared];
+            id<MTLBuffer> bufferRunMean = [device newBufferWithBytes:runMean length:features * sizeof(float) options:MTLResourceStorageModeShared];
+            id<MTLBuffer> bufferRunVar = [device newBufferWithBytes:runVar length:features * sizeof(float) options:MTLResourceStorageModeShared];
+
+            id<MTLBuffer> bufferMean = [device newBufferWithLength:features * sizeof(float) options:MTLResourceStorageModeShared];
+            id<MTLBuffer> bufferVar = [device newBufferWithLength:features * sizeof(float) options:MTLResourceStorageModeShared];
+            id<MTLBuffer> bufferStdInv = [device newBufferWithLength:features * sizeof(float) options:MTLResourceStorageModeShared];
+            id<MTLBuffer> bufferXHat = [device newBufferWithLength:batch * features * sizeof(float) options:MTLResourceStorageModeShared];
+
+            uint uint_batch = (uint)batch;
+            uint uint_features = (uint)features;
+
+            if (training) {
+                [computeEncoder setComputePipelineState:bnStatsPSO];
+                [computeEncoder setBuffer:bufferIn offset:0 atIndex:0];
+                [computeEncoder setBuffer:bufferMean offset:0 atIndex:1];
+                [computeEncoder setBuffer:bufferVar offset:0 atIndex:2];
+                [computeEncoder setBuffer:bufferStdInv offset:0 atIndex:3];
+                [computeEncoder setBuffer:bufferRunMean offset:0 atIndex:4];
+                [computeEncoder setBuffer:bufferRunVar offset:0 atIndex:5];
+                [computeEncoder setBytes:&uint_batch length:sizeof(uint) atIndex:6];
+                [computeEncoder setBytes:&uint_features length:sizeof(uint) atIndex:7];
+                [computeEncoder setBytes:&eps length:sizeof(float) atIndex:8];
+                [computeEncoder setBytes:&momentum length:sizeof(float) atIndex:9];
+
+                MTLSize tgStats = MTLSizeMake(std::min(bnStatsPSO.maxTotalThreadsPerThreadgroup, (NSUInteger)features), 1, 1);
+                MTLSize gridStats = MTLSizeMake(features, 1, 1);
+                [computeEncoder dispatchThreads:gridStats threadsPerThreadgroup:tgStats];
+            } else {
+                [computeEncoder setComputePipelineState:bnEvalStatsPSO];
+                [computeEncoder setBuffer:bufferRunVar offset:0 atIndex:0];
+                [computeEncoder setBuffer:bufferStdInv offset:0 atIndex:1];
+                [computeEncoder setBytes:&eps length:sizeof(float) atIndex:2];
+                [computeEncoder setBytes:&uint_features length:sizeof(uint) atIndex:3];
+
+                MTLSize tgStats = MTLSizeMake(std::min(bnEvalStatsPSO.maxTotalThreadsPerThreadgroup, (NSUInteger)features), 1, 1);
+                MTLSize gridStats = MTLSizeMake(features, 1, 1);
+                [computeEncoder dispatchThreads:gridStats threadsPerThreadgroup:tgStats];
+
+                bufferMean = bufferRunMean;
+            }
+
+            [computeEncoder setComputePipelineState:bnForwardPSO];
+            [computeEncoder setBuffer:bufferIn offset:0 atIndex:0];
+            [computeEncoder setBuffer:bufferOut offset:0 atIndex:1];
+            [computeEncoder setBuffer:bufferMean offset:0 atIndex:2];
+            [computeEncoder setBuffer:bufferStdInv offset:0 atIndex:3];
+            [computeEncoder setBuffer:bufferXHat offset:0 atIndex:4];
+            [computeEncoder setBuffer:bufferGamma offset:0 atIndex:5];
+            [computeEncoder setBuffer:bufferBeta offset:0 atIndex:6];
+            [computeEncoder setBytes:&uint_features length:sizeof(uint) atIndex:7];
+            uint totalElements = batch * features;
+            [computeEncoder setBytes:&totalElements length:sizeof(uint) atIndex:8];
+
+            MTLSize tgFwd = MTLSizeMake(std::min(bnForwardPSO.maxTotalThreadsPerThreadgroup, (NSUInteger)totalElements), 1, 1);
+            MTLSize gridFwd = MTLSizeMake(totalElements, 1, 1);
+            [computeEncoder dispatchThreads:gridFwd threadsPerThreadgroup:tgFwd];
+            
+            [computeEncoder endEncoding];
+
+            [commandBuffer commit];
+            [commandBuffer waitUntilCompleted];
+
+            memcpy(out, [bufferOut contents], batch * features * sizeof(float));
+            if (training) {
+                memcpy(mean, [bufferMean contents], features * sizeof(float));
+                memcpy(var, [bufferVar contents], features * sizeof(float));
+                memcpy(stdInv, [bufferStdInv contents], features * sizeof(float));
+                memcpy(xHat, [bufferXHat contents], batch * features * sizeof(float));
+                memcpy(runMean, [bufferRunMean contents], features * sizeof(float));
+                memcpy(runVar, [bufferRunVar contents], features * sizeof(float));
+            } else if (xHat) {
+                memcpy(xHat, [bufferXHat contents], batch * features * sizeof(float));
+            }
+        }
+    }
+
+    void batchNormBackward(const float* gradOut, const float* xHat,
+                           const float* gamma, const float* stdInv,
+                           float* gradIn, float* dGamma, float* dBeta,
+                           int batch, int features, bool training,
+                           const float* runVar, float eps) {
+        if (batch * features < 65536) {
+            cpuFallback.batchNormBackward(
+                std::span<const float>(gradOut, batch * features), std::span<const float>(xHat, batch * features),
+                std::span<const float>(gamma, features), std::span<const float>(stdInv, features),
+                std::span<float>(gradIn, batch * features), std::span<float>(dGamma, features),
+                std::span<float>(dBeta, features), batch, features, training,
+                std::span<const float>(runVar, features), eps
+            );
+            return;
+        }
+
+        @autoreleasepool {
+            id<MTLCommandBuffer> commandBuffer = [commandQueue commandBuffer];
+            id<MTLComputeCommandEncoder> computeEncoder = [commandBuffer computeCommandEncoder];
+
+            id<MTLBuffer> bufferGradOut = [device newBufferWithBytes:gradOut length:batch * features * sizeof(float) options:MTLResourceStorageModeShared];
+            id<MTLBuffer> bufferXHat = [device newBufferWithBytes:xHat length:batch * features * sizeof(float) options:MTLResourceStorageModeShared];
+            id<MTLBuffer> bufferGamma = [device newBufferWithBytes:gamma length:features * sizeof(float) options:MTLResourceStorageModeShared];
+            id<MTLBuffer> bufferDGamma = [device newBufferWithLength:features * sizeof(float) options:MTLResourceStorageModeShared];
+            id<MTLBuffer> bufferDBeta = [device newBufferWithLength:features * sizeof(float) options:MTLResourceStorageModeShared];
+            id<MTLBuffer> bufferGradIn = [device newBufferWithLength:batch * features * sizeof(float) options:MTLResourceStorageModeShared];
+
+            uint uint_batch = (uint)batch;
+            uint uint_features = (uint)features;
+
+            [computeEncoder setComputePipelineState:bnBackwardStatsPSO];
+            [computeEncoder setBuffer:bufferGradOut offset:0 atIndex:0];
+            [computeEncoder setBuffer:bufferXHat offset:0 atIndex:1];
+            [computeEncoder setBuffer:bufferDGamma offset:0 atIndex:2];
+            [computeEncoder setBuffer:bufferDBeta offset:0 atIndex:3];
+            [computeEncoder setBytes:&uint_batch length:sizeof(uint) atIndex:4];
+            [computeEncoder setBytes:&uint_features length:sizeof(uint) atIndex:5];
+
+            MTLSize tgStats = MTLSizeMake(std::min(bnBackwardStatsPSO.maxTotalThreadsPerThreadgroup, (NSUInteger)features), 1, 1);
+            MTLSize gridStats = MTLSizeMake(features, 1, 1);
+            [computeEncoder dispatchThreads:gridStats threadsPerThreadgroup:tgStats];
+
+            if (training) {
+                id<MTLBuffer> bufferStdInv = [device newBufferWithBytes:stdInv length:features * sizeof(float) options:MTLResourceStorageModeShared];
+                [computeEncoder setComputePipelineState:bnBackwardGradPSO];
+                [computeEncoder setBuffer:bufferGradOut offset:0 atIndex:0];
+                [computeEncoder setBuffer:bufferXHat offset:0 atIndex:1];
+                [computeEncoder setBuffer:bufferGamma offset:0 atIndex:2];
+                [computeEncoder setBuffer:bufferStdInv offset:0 atIndex:3];
+                [computeEncoder setBuffer:bufferDGamma offset:0 atIndex:4];
+                [computeEncoder setBuffer:bufferDBeta offset:0 atIndex:5];
+                [computeEncoder setBuffer:bufferGradIn offset:0 atIndex:6];
+                [computeEncoder setBytes:&uint_batch length:sizeof(uint) atIndex:7];
+                [computeEncoder setBytes:&uint_features length:sizeof(uint) atIndex:8];
+                uint totalElements = batch * features;
+                [computeEncoder setBytes:&totalElements length:sizeof(uint) atIndex:9];
+
+                MTLSize tgGrad = MTLSizeMake(std::min(bnBackwardGradPSO.maxTotalThreadsPerThreadgroup, (NSUInteger)totalElements), 1, 1);
+                MTLSize gridGrad = MTLSizeMake(totalElements, 1, 1);
+                [computeEncoder dispatchThreads:gridGrad threadsPerThreadgroup:tgGrad];
+            } else {
+                id<MTLBuffer> bufferRunVar = [device newBufferWithBytes:runVar length:features * sizeof(float) options:MTLResourceStorageModeShared];
+                id<MTLBuffer> bufferStdInvVal = [device newBufferWithLength:features * sizeof(float) options:MTLResourceStorageModeShared];
+
+                [computeEncoder setComputePipelineState:bnEvalStatsPSO];
+                [computeEncoder setBuffer:bufferRunVar offset:0 atIndex:0];
+                [computeEncoder setBuffer:bufferStdInvVal offset:0 atIndex:1];
+                [computeEncoder setBytes:&eps length:sizeof(float) atIndex:2];
+                [computeEncoder setBytes:&uint_features length:sizeof(uint) atIndex:3];
+
+                MTLSize tgStatsEval = MTLSizeMake(std::min(bnEvalStatsPSO.maxTotalThreadsPerThreadgroup, (NSUInteger)features), 1, 1);
+                MTLSize gridStatsEval = MTLSizeMake(features, 1, 1);
+                [computeEncoder dispatchThreads:gridStatsEval threadsPerThreadgroup:tgStatsEval];
+
+                [computeEncoder setComputePipelineState:bnBackwardEvalGradPSO];
+                [computeEncoder setBuffer:bufferGradOut offset:0 atIndex:0];
+                [computeEncoder setBuffer:bufferGamma offset:0 atIndex:1];
+                [computeEncoder setBuffer:bufferStdInvVal offset:0 atIndex:2];
+                [computeEncoder setBuffer:bufferGradIn offset:0 atIndex:3];
+                [computeEncoder setBytes:&uint_features length:sizeof(uint) atIndex:4];
+                uint totalElements = batch * features;
+                [computeEncoder setBytes:&totalElements length:sizeof(uint) atIndex:5];
+
+                MTLSize tgGrad = MTLSizeMake(std::min(bnBackwardEvalGradPSO.maxTotalThreadsPerThreadgroup, (NSUInteger)totalElements), 1, 1);
+                MTLSize gridGrad = MTLSizeMake(totalElements, 1, 1);
+                [computeEncoder dispatchThreads:gridGrad threadsPerThreadgroup:tgGrad];
+            }
+
+            [computeEncoder endEncoding];
+
+            [commandBuffer commit];
+            [commandBuffer waitUntilCompleted];
+
+            memcpy(gradIn, [bufferGradIn contents], batch * features * sizeof(float));
+            memcpy(dGamma, [bufferDGamma contents], features * sizeof(float));
+            memcpy(dBeta, [bufferDBeta contents], features * sizeof(float));
         }
     }
 };
