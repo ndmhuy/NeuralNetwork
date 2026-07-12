@@ -391,7 +391,7 @@ int main() {
         return 1;
     }
 
-    int batchSize = 128;
+    int batchSize = 512;
 
     nn::DataLoader trainLoader(trainSamples, batchSize);
     nn::DataLoader testLoader(testSamples, batchSize);

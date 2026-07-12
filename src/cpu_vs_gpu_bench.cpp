@@ -244,7 +244,7 @@ int main() {
 
     // ───────────────── BENCHMARK 2: Full VAE Step ─────────────────
     std::cout << "--- Benchmark 2: Deep Residual VAE Model Step ---" << std::endl;
-    std::cout << "Batch size: 128 | Input size: 784 | Latent dim: 16" << std::endl;
+    std::cout << "Batch size: 512 | Input size: 784 | Latent dim: 16" << std::endl;
     std::cout << std::left << std::setw(15) << "Phase" 
               << std::setw(20) << "CPU Time (ms)" 
               << std::setw(20) << "GPU Time (ms)" 
@@ -252,7 +252,7 @@ int main() {
     std::cout << "----------------------------------------------------------------" << std::endl;
 
     // Initialize data
-    Tensor X({128, 784});
+    Tensor X({512, 784});
     X.fill(0.5f);
     MSELoss criterion;
     float beta = 0.001f;
