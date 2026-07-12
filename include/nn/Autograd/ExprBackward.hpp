@@ -24,8 +24,8 @@ public:
             if (leaf->requiresGrad()) {
                 if (!leaf->grad()) {
                     leaf->setGrad(std::make_shared<Tensor>(leaf->shape()));
+                    leaf->grad()->fill(0.0f);
                 }
-                leaf->grad()->fill(0.0f);
             }
         }
 

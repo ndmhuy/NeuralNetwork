@@ -53,10 +53,21 @@ Tensor BatchNorm::forward(const Tensor& input) {
 
     std::span<const float> inSpan(input.rawData(), input.size());
     std::span<float> outSpan(output.rawData(), output.size());
-    std::span<float> meanSpan(mean_.rawData(), mean_.size());
-    std::span<float> varSpan(var_.rawData(), var_.size());
-    std::span<float> xHatSpan(xHat_.rawData(), xHat_.size());
-    std::span<float> stdInvSpan(stdInv_.rawData(), stdInv_.size());
+    
+    std::span<float> meanSpan;
+    std::span<float> varSpan;
+    std::span<float> xHatSpan;
+    std::span<float> stdInvSpan;
+
+    if (training_) {
+        meanSpan = std::span<float>(mean_.rawData(), mean_.size());
+        varSpan = std::span<float>(var_.rawData(), var_.size());
+        stdInvSpan = std::span<float>(stdInv_.rawData(), stdInv_.size());
+        xHatSpan = std::span<float>(xHat_.rawData(), xHat_.size());
+    } else if (GradMode::is_enabled()) {
+        xHatSpan = std::span<float>(xHat_.rawData(), xHat_.size());
+    }
+
     std::span<const float> gammaSpan(gamma_.rawData(), gamma_.size());
     std::span<const float> betaSpan(beta_.rawData(), beta_.size());
     std::span<float> runMeanSpan(runningMean_.rawData(), runningMean_.size());
