@@ -94,12 +94,13 @@ Tensor computeKLDLoss(const Tensor& mu, const Tensor& logVar, float beta) {
 class VAE : public nn::Module {
 public:
     VAE(int inputDim, int latentDim) {
+        // Shallower Encoder: Linear -> BatchNorm -> ReLU -> Dropout -> 1x ResBlock (128)
         encoderCommon_ = nn::SequentialBuilder()
             .add<nn::Linear>(inputDim, 128)
             .add<nn::BatchNorm>(128)
             .add(nn::Activation::ReLU())
             .add<nn::Dropout>(0.2f)
-            // 2x ResBlocks
+            // Block 1 (128 -> 128)
             .add(std::make_unique<nn::ResidualBlock>(
                 nn::SequentialBuilder()
                     .add<nn::Linear>(128, 128)
@@ -111,32 +112,26 @@ public:
                     .build()
             ))
             .add(nn::Activation::ReLU())
-            .add(std::make_unique<nn::ResidualBlock>(
-                nn::SequentialBuilder()
-                    .add<nn::Linear>(128, 128)
-                    .add<nn::BatchNorm>(128)
-                    .add(nn::Activation::ReLU())
-                    .add<nn::Dropout>(0.2f)
-                    .add<nn::Linear>(128, 128)
-                    .add<nn::BatchNorm>(128)
-                    .build()
-            ))
-            .add(nn::Activation::ReLU())
-            .add<nn::Linear>(128, 64)
-            .add<nn::BatchNorm>(64)
-            .add(nn::Activation::ReLU())
-            .add<nn::Dropout>(0.2f)
             .build();
 
-        fcMu_ = std::make_unique<nn::Linear>(64, latentDim);
-        fcLogVar_ = std::make_unique<nn::Linear>(64, latentDim);
+        fcMu_ = std::make_unique<nn::Linear>(128, latentDim);
+        fcLogVar_ = std::make_unique<nn::Linear>(128, latentDim);
 
+        // Shallower Decoder: Linear -> BatchNorm -> ReLU -> 1x ResBlock (128) -> Output
         decoder_ = nn::SequentialBuilder()
-            .add<nn::Linear>(latentDim, 64)
-            .add<nn::BatchNorm>(64)
-            .add(nn::Activation::ReLU())
-            .add<nn::Linear>(64, 128)
+            .add<nn::Linear>(latentDim, 128)
             .add<nn::BatchNorm>(128)
+            .add(nn::Activation::ReLU())
+            // Block 1 (128 -> 128)
+            .add(std::make_unique<nn::ResidualBlock>(
+                nn::SequentialBuilder()
+                    .add<nn::Linear>(128, 128)
+                    .add<nn::BatchNorm>(128)
+                    .add(nn::Activation::ReLU())
+                    .add<nn::Linear>(128, 128)
+                    .add<nn::BatchNorm>(128)
+                    .build()
+            ))
             .add(nn::Activation::ReLU())
             .add<nn::Linear>(128, inputDim)
             .add(nn::Activation::Sigmoid())
