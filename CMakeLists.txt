@@ -22,6 +22,7 @@ list(REMOVE_ITEM LIB_SRC_FILES "${CMAKE_CURRENT_SOURCE_DIR}/src/gaussian_rl.cpp"
 list(REMOVE_ITEM LIB_SRC_FILES "${CMAKE_CURRENT_SOURCE_DIR}/src/poker_rl.cpp")
 list(REMOVE_ITEM LIB_SRC_FILES "${CMAKE_CURRENT_SOURCE_DIR}/src/vae.cpp")
 list(REMOVE_ITEM LIB_SRC_FILES "${CMAKE_CURRENT_SOURCE_DIR}/src/cpu_vs_gpu_bench.cpp")
+list(REMOVE_ITEM LIB_SRC_FILES "${CMAKE_CURRENT_SOURCE_DIR}/src/generate_digits.cpp")
 
 # Create the main executable
 add_executable(nn_demo ${LIB_SRC_FILES} src/main.cpp)
@@ -85,6 +86,10 @@ target_link_libraries(vae_demo ${METAL_LIBRARY} ${FOUNDATION_LIBRARY} ${QUARTZCO
 # Create the CPU vs GPU benchmark executable
 add_executable(nn_cpu_vs_gpu_bench ${LIB_SRC_FILES} src/cpu_vs_gpu_bench.cpp)
 target_link_libraries(nn_cpu_vs_gpu_bench ${METAL_LIBRARY} ${FOUNDATION_LIBRARY} ${QUARTZCORE_LIBRARY})
+
+# Create the VAE guided digit generator demo
+add_executable(generate_digits_demo ${LIB_SRC_FILES} src/generate_digits.cpp)
+target_link_libraries(generate_digits_demo ${METAL_LIBRARY} ${FOUNDATION_LIBRARY} ${QUARTZCORE_LIBRARY})
 
 
 

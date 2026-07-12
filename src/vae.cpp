@@ -6,6 +6,7 @@
 #include "nn/Tensor/Tensor.hpp"
 #include "nn/Optim/Adam.hpp"
 #include "nn/Loss/MSELoss.hpp"
+#include "nn/Loss/CrossEntropyLoss.hpp"
 #include "nn/Module/ResidualBlock.hpp"
 #include "nn/Module/BatchNorm.hpp"
 #include "nn/Module/Dropout.hpp"
@@ -294,6 +295,28 @@ void printImage(const nn::Tensor& img) {
         std::cout << std::endl;
     }
 }
+// MNIST MLP Classifier
+class MNISTClassifier : public nn::Module {
+public:
+    MNISTClassifier(int inputDim, int numClasses) {
+        net_ = nn::SequentialBuilder()
+            .add<nn::Linear>(inputDim, 128)
+            .add<nn::BatchNorm>(128)
+            .add(nn::Activation::ReLU())
+            .add<nn::Dropout>(0.2f)
+            .add<nn::Linear>(128, numClasses)
+            .add(nn::Activation::Softmax())
+            .build();
+        registerModule("net", net_.get());
+    }
+
+    nn::Tensor forward(const nn::Tensor& input) override {
+        return net_->forward(input);
+    }
+
+private:
+    std::unique_ptr<nn::Sequential> net_;
+};
 
 int main() {
     // Enable Metal GPU acceleration
@@ -425,21 +448,72 @@ int main() {
     g_stopTraining = false; // Reset stop flag for interactive menu
     model.eval();
 
+    // Initialize and train/load classifier
+    MNISTClassifier classifier(784, 10);
+    bool classifierLoaded = false;
+    std::ifstream classCheck("classifier_checkpoint.bin");
+    if (classCheck.good()) {
+        std::cout << "Loading MNIST Classifier from 'classifier_checkpoint.bin'..." << std::endl;
+        classifierLoaded = nn::Checkpoint::load("classifier_checkpoint.bin", classifier.parameters());
+    }
+
+    if (!classifierLoaded) {
+        std::cout << "Training MNIST Classifier from scratch (5 epochs)..." << std::endl;
+        nn::Adam classOpt(0.005f);
+        nn::CrossEntropyLoss classCriterion;
+
+        for (int epoch = 1; epoch <= 5; ++epoch) {
+            trainLoader.shuffle();
+            float epochLoss = 0.0f;
+            int numBatches = trainLoader.numBatches();
+
+            for (int batch = 0; batch < numBatches; ++batch) {
+                auto batchSamples = trainLoader.getBatch(batch);
+                int curBatchSize = static_cast<int>(batchSamples.size());
+
+                nn::Tensor X({curBatchSize, 784});
+                nn::Tensor Y({curBatchSize, 10});
+                float* xData = X.rawData();
+                float* yData = Y.rawData();
+                for (int s = 0; s < curBatchSize; ++s) {
+                    for (int j = 0; j < 784; ++j) {
+                        xData[s * 784 + j] = batchSamples[s].features.flat(j);
+                    }
+                    for (int j = 0; j < 10; ++j) {
+                        yData[s * 10 + j] = batchSamples[s].label.flat(j);
+                    }
+                }
+
+                classOpt.zeroGrad(classifier.parameters());
+                nn::Tensor out = classifier.forward(X);
+                nn::Tensor loss = classCriterion(out, Y);
+                loss.backward();
+                classOpt.step(classifier.parameters());
+                epochLoss += loss.flat(0);
+            }
+            std::cout << "  Epoch " << epoch << " | Classifier Train Loss: " << (epochLoss / numBatches) << std::endl;
+        }
+        nn::Checkpoint::save("classifier_checkpoint.bin", classifier.parameters());
+        std::cout << "MNIST Classifier trained and saved to 'classifier_checkpoint.bin'." << std::endl;
+    }
+    classifier.eval();
+
     std::cout << "\n=== VAE Interactive Generation Menu ===" << std::endl;
     std::cout << "1. Generate random digits (sample z ~ N(0, I))" << std::endl;
     std::cout << "2. Traverse latent space (interpolate between two test digits)" << std::endl;
-    std::cout << "3. Exit" << std::endl;
+    std::cout << "3. Generate custom digit sequence guided by classifier" << std::endl;
+    std::cout << "4. Exit" << std::endl;
 
     std::string line;
     std::mt19937 rng(std::random_device{}());
     std::uniform_int_distribution<int> testDist(0, static_cast<int>(testSamples.size()) - 1);
 
     while (true) {
-        std::cout << "\nEnter choice (1, 2, or 3): ";
+        std::cout << "\nEnter choice (1, 2, 3, or 4): ";
         if (!std::getline(std::cin, line)) break;
         if (line.empty()) continue;
 
-        if (line == "3" || line == "q" || line == "Q") {
+        if (line == "4" || line == "q" || line == "Q") {
             break;
         } else if (line == "1") {
             // Generate random latent vector
@@ -495,8 +569,134 @@ int main() {
                 std::cout << "\nStep " << i + 1 << "/" << steps << " (t = " << t << "):" << std::endl;
                 printImage(recon);
             }
+        } else if (line == "3") {
+            std::cout << "Enter a sequence of digits to generate (e.g. 2026): ";
+            std::string seq;
+            if (!std::getline(std::cin, seq)) continue;
+            std::vector<int> targets;
+            bool valid = true;
+            for (char c : seq) {
+                if (c >= '0' && c <= '9') {
+                    targets.push_back(c - '0');
+                } else {
+                    std::cout << "Error: Only digits 0-9 are allowed." << std::endl;
+                    valid = false;
+                    break;
+                }
+            }
+            if (!valid || targets.empty()) continue;
+
+            std::cout << "Generating sequence..." << std::endl;
+            std::vector<std::vector<float>> generatedImages;
+            generatedImages.reserve(targets.size());
+            std::normal_distribution<float> normDist(0.0f, 1.0f);
+
+            for (size_t i = 0; i < targets.size(); ++i) {
+                int targetDigit = targets[i];
+                std::cout << "  Searching for digit " << targetDigit << "... " << std::flush;
+
+                int attempts = 0;
+                const int maxAttempts = 1000;
+                bool found = false;
+
+                while (attempts < maxAttempts) {
+                    attempts++;
+
+                    // 1. Sample z
+                    nn::Tensor z({1, latentDim});
+                    for (int d = 0; d < latentDim; ++d) {
+                        z.flat(d) = normDist(rng);
+                    }
+
+                    // 2. Decode
+                    nn::Tensor recon;
+                    {
+                        nn::NoGrad guard;
+                        recon = model.decode(z);
+                    }
+
+                    // 3. Classify
+                    nn::Tensor logits;
+                    {
+                        nn::NoGrad guard;
+                        logits = classifier.forward(recon);
+                    }
+
+                    // 4. Argmax
+                    int predClass = 0;
+                    float maxProb = logits.flat(0);
+                    for (int c = 1; c < 10; ++c) {
+                        if (logits.flat(c) > maxProb) {
+                            maxProb = logits.flat(c);
+                            predClass = c;
+                        }
+                    }
+
+                    // 5. Check match
+                    if (predClass == targetDigit && maxProb >= 0.70f) {
+                        std::cout << "Found in " << attempts << " attempts (Confidence: " 
+                                  << std::fixed << std::setprecision(1) << (maxProb * 100.0f) << "%)" << std::endl;
+                        
+                        std::vector<float> imgData(784);
+                        std::copy(recon.rawData(), recon.rawData() + 784, imgData.begin());
+                        generatedImages.push_back(imgData);
+                        found = true;
+                        break;
+                    }
+                }
+
+                if (!found) {
+                    std::cout << "Failed to find after " << maxAttempts << " attempts." << std::endl;
+                }
+            }
+
+            if (generatedImages.size() != targets.size()) {
+                std::cout << "Generation incomplete, skipping image saving." << std::endl;
+                continue;
+            }
+
+            // Write to binary file
+            std::string filename = "build/generated_sequence.bin";
+            std::ofstream outBin(filename, std::ios::binary);
+            if (!outBin.is_open()) {
+                std::cerr << "Failed to open output file " << filename << std::endl;
+                continue;
+            }
+
+            uint32_t numImages = static_cast<uint32_t>(generatedImages.size());
+            outBin.write(reinterpret_cast<const char*>(&numImages), 4);
+            for (const auto& img : generatedImages) {
+                outBin.write(reinterpret_cast<const char*>(img.data()), 784 * sizeof(float));
+            }
+            outBin.close();
+
+            // Run python stitching helper
+            std::cout << "Saving image as PNG..." << std::endl;
+            std::string pyCmd = "python3 scripts/save_image.py build/generated_sequence.bin generated_sequence.png";
+            int ret = std::system(pyCmd.c_str());
+            if (ret == 0) {
+                std::cout << "Stitched image saved successfully! Path: generated_sequence.png" << std::endl;
+                
+                // Print ASCII representation of the stitched image sequence!
+                std::cout << "\nStitched Digit Sequence (ASCII Preview):" << std::endl;
+                for (int r = 0; r < 28; ++r) {
+                    for (const auto& img : generatedImages) {
+                        for (int c = 0; c < 28; ++c) {
+                            float val = img[r * 28 + c];
+                            if (val > 0.5f) std::cout << "@@";
+                            else if (val > 0.2f) std::cout << "##";
+                            else if (val > 0.05f) std::cout << "..";
+                            else std::cout << "  ";
+                        }
+                        std::cout << "  "; // spacer
+                    }
+                    std::cout << std::endl;
+                }
+            } else {
+                std::cerr << "Error: Stitched image generation failed." << std::endl;
+            }
         } else {
-            std::cout << "Invalid choice. Please choose 1, 2, or 3." << std::endl;
+            std::cout << "Invalid choice. Please choose 1, 2, 3, or 4." << std::endl;
         }
     }
 
