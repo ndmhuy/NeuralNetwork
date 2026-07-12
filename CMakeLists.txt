@@ -21,6 +21,7 @@ list(REMOVE_ITEM LIB_SRC_FILES "${CMAKE_CURRENT_SOURCE_DIR}/src/protein.cpp")
 list(REMOVE_ITEM LIB_SRC_FILES "${CMAKE_CURRENT_SOURCE_DIR}/src/gaussian_rl.cpp")
 list(REMOVE_ITEM LIB_SRC_FILES "${CMAKE_CURRENT_SOURCE_DIR}/src/poker_rl.cpp")
 list(REMOVE_ITEM LIB_SRC_FILES "${CMAKE_CURRENT_SOURCE_DIR}/src/vae.cpp")
+list(REMOVE_ITEM LIB_SRC_FILES "${CMAKE_CURRENT_SOURCE_DIR}/src/cpu_vs_gpu_bench.cpp")
 
 # Create the main executable
 add_executable(nn_demo ${LIB_SRC_FILES} src/main.cpp)
@@ -80,6 +81,10 @@ target_link_libraries(poker_rl_demo ${METAL_LIBRARY} ${FOUNDATION_LIBRARY} ${QUA
 # Create the VAE demo executable
 add_executable(vae_demo ${LIB_SRC_FILES} src/vae.cpp)
 target_link_libraries(vae_demo ${METAL_LIBRARY} ${FOUNDATION_LIBRARY} ${QUARTZCORE_LIBRARY})
+
+# Create the CPU vs GPU benchmark executable
+add_executable(nn_cpu_vs_gpu_bench ${LIB_SRC_FILES} src/cpu_vs_gpu_bench.cpp)
+target_link_libraries(nn_cpu_vs_gpu_bench ${METAL_LIBRARY} ${FOUNDATION_LIBRARY} ${QUARTZCORE_LIBRARY})
 
 
 
