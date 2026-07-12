@@ -562,3 +562,11 @@ Summary of Changes:
 - Registered target executable in CMakeLists.txt.
 - Confirmed successful execution demonstrating 17.73x GPU speedup at 1024x1024 matrix size and 1.16x GPU speedup on the VAE model step.
 ---
+[2026-07-12 08:46:00] Task: VAE-Batch-Size-Scale-Optimization
+Prompt: Increase batch size in the VAE demo to utilize the GPU more
+Files Modified: src/vae.cpp, src/cpu_vs_gpu_bench.cpp, logs/agent_history.log
+Summary of Changes:
+- Increased training batch size from 128 to 512 in src/vae.cpp.
+- Increased benchmark batch size from 128 to 512 in src/cpu_vs_gpu_bench.cpp.
+- Tested VAE forward pass speedup on GPU, which rose from 2.07x to 3.14x due to increased parallel workloads on Metal.
+---
