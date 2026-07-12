@@ -586,3 +586,13 @@ Summary of Changes:
 - Integrated an MNIST Classifier class in src/vae.cpp to guide VAE reconstruction search.
 - Implemented interactive menu option 3 to enter target digit sequences, search latent space, preview via terminal ASCII, and save the stitched PNG.
 ---
+[2026-07-12 09:12:00] Task: Conditional-Diffusion-Model-DDPM
+Prompt: instead of the vae generation, now I want the diffusion training and interactive training
+Files Modified: src/generate_digits.cpp, src/vae.cpp, README.md, TASKS.md, prompts.md, logs/agent_history.log
+Summary of Changes:
+- Replaced MNIST VAE digit generation in generate_digits.cpp with a Conditional Denoising Diffusion Probabilistic Model (DDPM).
+- Implemented DiffusionScheduler to precompute noise schedules (alphas, betas, and denoising coefficients) for T=100 steps.
+- Implemented ConditionalDiffusionModel projecting image inputs, sinusoidal time embeddings, and one-hot class embeddings, combining them via element-wise addition to route gradients cleanly.
+- Programmed interactive training supporting graceful interrupts (Ctrl+C), checkpoint saving/loading, and ASCII preview.
+- Programmed interactive denoising step-by-step console visualization and sequence generation stitched into PNG.
+---
