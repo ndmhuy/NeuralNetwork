@@ -2,7 +2,7 @@
 
 A high-performance, from-scratch C++20 Deep Learning library imitating PyTorch, ported and expanded from a prior [C# NeuralNetwork project](https://github.com/huynguyen/Perceptron).
 
-## Current Status: Phase 3, 3.5, 4, 9, 10 & VAE Complete ✅
+## Current Status: Phase 3, 3.5, 4, 9, 10, VAE & Diffusion Complete ✅
 
 The library compiles and fully supports:
 - **Phase 1**: Core C++ MLP training.
@@ -12,6 +12,7 @@ The library compiles and fully supports:
 - **Phase 9**: Reinforcement Learning DQN agent solving matrix Gaussian elimination.
 - **Phase 10**: Poker Deep CFR agent trained via self-play for Heads-Up Limit Texas Hold'em.
 - **VAE Support**: Deep Variational Autoencoder on MNIST with BatchNorm, Dropout, Residual Blocks, print loggers, early stopping, and interactive CLI.
+- **Conditional Diffusion (DDPM) Support**: Denoising Diffusion Probabilistic Model on MNIST with linear beta schedule, sinusoidal time embeddings, class embeddings, interactive training loop, step-by-step console denoising visualization, and custom digit sequence generation stitched into PNG.
 - **ResNet Support**: Dynamic branch addition, autograd skip connection routing, and Residual Blocks.
 
 ## Features (Implemented)
@@ -46,6 +47,8 @@ mkdir build && cd build && cmake .. && make -j4
 ./poker_rl_demo
 # Run VAE MNIST demo
 ./vae_demo
+# Run Conditional Diffusion MNIST demo
+./generate_digits_demo
 ```
 
 ## Requirements

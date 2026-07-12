@@ -672,7 +672,7 @@ int main() {
 
             // Run python stitching helper
             std::cout << "Saving image as PNG..." << std::endl;
-            std::string pyCmd = "python3 scripts/save_image.py build/generated_sequence.bin generated_sequence.png";
+            std::string pyCmd = "./venv/bin/python scripts/save_image.py build/generated_sequence.bin generated_sequence.png";
             int ret = std::system(pyCmd.c_str());
             if (ret == 0) {
                 std::cout << "Stitched image saved successfully! Path: generated_sequence.png" << std::endl;

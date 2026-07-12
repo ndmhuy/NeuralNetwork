@@ -226,6 +226,12 @@
 **Keywords**: Variational Autoencoder, MNIST, reparameterization trick, KLD analytical loss, KLDBackward custom autograd node, residual layers, BatchNorm, Dropout, interactive ASCII visualization, training callbacks, checkpoints
 **Summary**: Implemented a deep Variational Autoencoder (VAE) for MNIST digits reconstruction. Fixed a leaf-gradient overwrite bug in `ExprBackward.hpp` to allow correct gradient accumulation. Created a custom `KLDBackward` autograd node to correctly backpropagate KL divergence gradients. Built a deep VAE architecture using 8 ResidualBlocks (with BatchNorm, Dropout, ReLU) in both Encoder and Decoder. Integrated the training callbacks (`PrintLogger`, `EarlyStopping`) and checkpoint load/save mechanism. Verified model convergence and tested the interactive CLI generating random digits and linear latent space traversals.
 
+## Session 25 — MNIST Conditional Diffusion Model (DDPM) Training & Interactive CLI (2026-07-12)
+
+### Prompt 1: Replace MNIST VAE with Conditional DDPM Denoising Model
+**Keywords**: Denoising Diffusion Probabilistic Model, DDPM, linear beta schedule, sinusoidal time embeddings, class embeddings, conditional noise prediction, residual blocks, interactive training, step-by-step denoising visualizer
+**Summary**: Replaced the MNIST VAE implementation in `generate_digits.cpp` with a Conditional DDPM noise predictor. Created a `DiffusionScheduler` that precomputes forward noising schedules, and designed a noise predictor network that combines input features with timestep and digit class embeddings via element-wise addition. Supported interactive training with graceful signal handling (Ctrl+C), checkpoint saving/loading, step-by-step console denoising visualization in ASCII art, and custom sequence generation stitched to a PNG file. Verified successful compilation and execution on Apple Silicon GPU via the Metal backend.
+
 
 
 

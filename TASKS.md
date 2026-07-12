@@ -203,4 +203,17 @@
 - [x] **10.7** Verify compilation, baseline evaluations, and interactive heads-up play
 - [x] **10.8** Git commit: `feat: Phase 10 complete — Texas Hold'em Deep CFR agent`
 
+---
+
+## Phase 11: Conditional Diffusion Model (DDPM)
+> **Goal**: Train a conditional diffusion model (DDPM) on MNIST with interactive CLI visualization.
+
+- [x] **11.1** Implement `DiffusionScheduler` for precomputed beta/alpha noise schedules
+- [x] **11.2** Implement `ConditionalDiffusionModel` with sinusoidal time embeddings and one-hot class embeddings
+- [x] **11.3** Implement batch noising on the CPU during DataLoader batch preparation
+- [x] **11.4** Implement interactive training loop with graceful interrupt (SIGINT / Ctrl+C) and progress previews
+- [x] **11.5** Implement step-by-step console denoising visualization (ASCII art progress)
+- [x] **11.6** Implement custom sequence generation (e.g. 2026) stitched into PNG via Python helper
+- [x] **11.7** Git commit: `feat: Phase 11 complete — MNIST Conditional Diffusion Model`
+
 
