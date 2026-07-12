@@ -552,3 +552,13 @@ Summary of Changes:
 - Implemented runtime MSL compilation from source files inside MetalBackend.mm using newLibraryWithSource.
 - Removed dataset size restriction in vae.cpp to train on the full 60,000 samples of MNIST.
 ---
+[2026-07-12 08:44:00] Task: CPU-vs-GPU-Performance-Benchmarking
+Prompt: Help me benchmark the speed of CPU vs GPU on raw operations and the VAE model run
+Files Modified: src/cpu_vs_gpu_bench.cpp, CMakeLists.txt, logs/agent_history.log
+Summary of Changes:
+- Created a dedicated benchmarking target nn_cpu_vs_gpu_bench (src/cpu_vs_gpu_bench.cpp).
+- Programmed benchmarks for raw matrix multiplication across sizes 128, 256, 512, and 1024.
+- Programmed benchmarks for a full deep residual VAE training step (Forward + Loss, Backward + Opt, Total Step) of batch size 128.
+- Registered target executable in CMakeLists.txt.
+- Confirmed successful execution demonstrating 17.73x GPU speedup at 1024x1024 matrix size and 1.16x GPU speedup on the VAE model step.
+---
