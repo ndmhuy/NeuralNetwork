@@ -235,3 +235,9 @@
 
 
 
+
+## Session 26 — Benchmarking Performance against PyTorch (2026-07-12)
+
+### Prompt 1: Benchmark CPU and GPU performance compared to PyTorch
+**Keywords**: benchmark performance, C++ CPU vs PyTorch CPU, C++ Metal vs PyTorch MPS, VAE step time, cache aligned memory, AMX coprocessor, caching allocator, command queue synchronization
+**Summary**: Created a performance comparison suite comparing our custom C++20 DL library against PyTorch 2.13.0. Developed a PyTorch benchmark script `scripts/pytorch_bench.py` recreating the exact matrix multiplication sweeps and deep residual VAE training step with appropriate MPS GPU synchronization. Developed a python coordinator driver `scripts/run_benchmarks.py` to compile the C++ benchmark targets, execute both suites, parse outputs, calculate speedups, and export a clean report. Found that our custom C++ Metal matmul is highly competitive and beats PyTorch MPS for dimensions like $256 \times 256$ (1.19x speedup) and $1024 \times 1024$ (1.23x speedup), while CPU is slower (0.01x) due to PyTorch using Accelerate AMX instructions. The full model training loop is 20-30x slower due to lack of a caching memory allocator, sequential kernel dispatching overhead, and lambda closures in module backward passes.

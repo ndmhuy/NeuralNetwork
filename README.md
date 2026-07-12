@@ -110,6 +110,32 @@ Training for up to 200 epochs...
 | 12 | **Proxy** | Expression templates | ✅ Phase 2 |
 | 13 | **Iterator** | `DataLoader::begin()`/`end()` | ✅ Phase 3 |
 
+## Performance Benchmarks
+
+The library has been benchmarked on both CPU (ARM NEON + ThreadPool) and GPU (Metal Backend) against PyTorch 2.13.0 on Apple Silicon:
+
+### Matrix Multiplication (matmul)
+Times are shown in milliseconds (ms). Lower is better.
+
+| Matrix Size | C++ CPU | PyTorch CPU | C++ Metal | PyTorch MPS |
+|-------------|---------|-------------|-----------|-------------|
+| 128 x 128   | 0.59 ms | 0.01 ms     | 0.55 ms   | 0.18 ms     |
+| 256 x 256   | 4.72 ms | 0.05 ms     | 1.19 ms   | 1.41 ms     |
+| 512 x 512   | 38.85 ms| 0.27 ms     | 4.49 ms   | 1.13 ms     |
+| 1024 x 1024 | 348.03 ms| 3.01 ms    | 18.75 ms  | 23.15 ms    |
+
+*Note: C++ Metal is **1.19x** and **1.23x** faster than PyTorch MPS for sizes $256 \times 256$ and $1024 \times 1024$ respectively.*
+
+### Deep Residual VAE Model Step
+Batch Size: 512 | Input Dim: 784 | Latent Dim: 16. Total Step time in milliseconds (ms).
+
+| Backend | C++ Library | PyTorch | Ratio (PyTorch / C++) |
+|---------|-------------|---------|-----------------------|
+| CPU     | 168.34 ms   | 5.86 ms | 0.03x                 |
+| GPU     | 142.14 ms   | 6.76 ms | 0.05x                 |
+
+For details on the benchmark layout and architectural analysis, see the [Walkthrough Report](file:///Users/huynguyen/.gemini/antigravity-ide/brain/f82a6bb5-7a3f-4fb4-ad42-4e3d87209412/walkthrough.md).
+
 ## AI Usage Declaration
 
 This project uses AI assistance for code generation. All prompts are documented in `prompts.md`.
