@@ -4,6 +4,9 @@
 #include <Foundation/Foundation.h>
 #include <stdexcept>
 #include <iostream>
+#include <fstream>
+#include <vector>
+#include <string>
 
 namespace nn {
 
@@ -43,10 +46,53 @@ struct MetalBackendImpl {
         commandQueue = [device newCommandQueue];
 
         NSError* error = nil;
-        // In a real app we might load from a bundle, here we assume default.metallib is in the same directory or accessible
-        id<MTLLibrary> defaultLibrary = [device newDefaultLibrary];
+        id<MTLLibrary> defaultLibrary = nil;
+
+        // Try compiling from .metal source files at runtime first (always up-to-date)
+        std::string shaderSource = "";
+        std::vector<std::string> shaderNames = {"matmul.metal", "ops.metal"};
+        bool loadedSource = true;
+        std::vector<std::string> searchPaths = {
+            "src/Compute/",
+            "../src/Compute/",
+            "../../src/Compute/"
+        };
+        for (const auto& name : shaderNames) {
+            bool found = false;
+            for (const auto& path : searchPaths) {
+                std::string fullPath = path + name;
+                std::ifstream file(fullPath);
+                if (file.is_open()) {
+                    std::string content((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+                    shaderSource += content + "\n";
+                    found = true;
+                    break;
+                }
+            }
+            if (!found) {
+                loadedSource = false;
+                break;
+            }
+        }
+
+        if (loadedSource) {
+            NSString* sourceNSString = [NSString stringWithUTF8String:shaderSource.c_str()];
+            MTLCompileOptions* options = [[MTLCompileOptions alloc] init];
+            options.languageVersion = MTLLanguageVersion2_3;
+            defaultLibrary = [device newLibraryWithSource:sourceNSString options:options error:&error];
+            if (!defaultLibrary) {
+                std::cerr << "Warning: Failed to compile Metal shaders from source at runtime: " 
+                          << [[error localizedDescription] UTF8String] << std::endl;
+            }
+        }
+
         if (!defaultLibrary) {
-            throw std::runtime_error("Failed to find the default Metal library (default.metallib). Ensure it's built and placed next to the executable.");
+            // Fallback to precompiled library if source files aren't found or compilation failed
+            defaultLibrary = [device newDefaultLibrary];
+        }
+
+        if (!defaultLibrary) {
+            throw std::runtime_error("Failed to find or compile the Metal library. Ensure .metal source files exist in src/Compute/ or default.metallib is built.");
         }
 
         auto loadPSO = [&](NSString* functionName) {

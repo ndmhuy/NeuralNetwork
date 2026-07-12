@@ -74,7 +74,7 @@ kernel void scalar_add_array(
 }
 
 // ── Atomic Add Float Helper ──
-inline void atomic_add_float(device auto* addr, float val) {
+inline void atomic_add_float(device atomic_uint* addr, float val) {
     uint expected = atomic_load_explicit(addr, memory_order_relaxed);
     uint desired;
     do {

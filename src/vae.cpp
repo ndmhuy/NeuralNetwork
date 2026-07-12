@@ -392,11 +392,6 @@ int main() {
     }
 
     int batchSize = 128;
-    // Limit dataset size for fast CPU convergence in demo
-    int maxSamples = 5000;
-    if (trainSamples.size() > maxSamples) {
-        trainSamples.erase(trainSamples.begin() + maxSamples, trainSamples.end());
-    }
 
     nn::DataLoader trainLoader(trainSamples, batchSize);
     nn::DataLoader testLoader(testSamples, batchSize);
