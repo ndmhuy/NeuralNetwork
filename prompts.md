@@ -220,5 +220,12 @@
 **Keywords**: Backend Strategy, eager-primary, matmulTransA, matmulTransB, BatchNorm fused, sgdStep, adamStep, DataLoader span, zero-copy, NEON SIMD
 **Summary**: Successfully performed the Backend Unification Refactor (Phase 3.7). Implemented `matmulTransA` and `matmulTransB` to eliminate transposed memory copy allocations in fully connected layers backward pass. Moved `SGD`, `Adam`, `BatchNorm`, `MSELoss`, and `CrossEntropyLoss` updates into the strategy `Backend` interface, allowing unified CPU/GPU execution. Vectorized and parallelized fused BatchNorm (fused to 2 passes instead of 5) and loss gradients using ARM NEON SIMD and the thread pool. Optimized the `DataLoader` iteration view to use C++20 `std::span<const DataSample>`, achieving zero copy overhead during range-based loops. Verified execution correctness on all 18 unit tests.
 
+## Session 24 — VAE MNIST with Deep Residual Structure, Callbacks & Checkpoints (2026-07-12)
+
+### Prompt 1: Implement VAE for MNIST reconstruction and interactive CLI
+**Keywords**: Variational Autoencoder, MNIST, reparameterization trick, KLD analytical loss, KLDBackward custom autograd node, residual layers, BatchNorm, Dropout, interactive ASCII visualization, training callbacks, checkpoints
+**Summary**: Implemented a deep Variational Autoencoder (VAE) for MNIST digits reconstruction. Fixed a leaf-gradient overwrite bug in `ExprBackward.hpp` to allow correct gradient accumulation. Created a custom `KLDBackward` autograd node to correctly backpropagate KL divergence gradients. Built a deep VAE architecture using 8 ResidualBlocks (with BatchNorm, Dropout, ReLU) in both Encoder and Decoder. Integrated the training callbacks (`PrintLogger`, `EarlyStopping`) and checkpoint load/save mechanism. Verified model convergence and tested the interactive CLI generating random digits and linear latent space traversals.
+
+
 
 
