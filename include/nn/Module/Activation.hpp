@@ -11,7 +11,10 @@ enum class ActivationType {
     ReLU,
     Sigmoid,
     Tanh,
-    Softmax
+    Softmax,
+    LeakyReLU,
+    GELU,
+    SiLU
 };
 
 // Activation — non-linear activation function (inherits Module directly).
@@ -31,6 +34,9 @@ public:
     static std::unique_ptr<Activation> Sigmoid();
     static std::unique_ptr<Activation> Tanh();
     static std::unique_ptr<Activation> Softmax();
+    static std::unique_ptr<Activation> LeakyReLU(float alpha = 0.01f);
+    static std::unique_ptr<Activation> GELU();
+    static std::unique_ptr<Activation> SiLU();
 
     // Forward: applies activation, attaches ModuleBackward to output
     Tensor forward(const Tensor& input) override;
@@ -43,9 +49,10 @@ private:
     ActivationType type_;
     Tensor lastInput_;
     Tensor lastOutput_;
+    float alpha_;
 
     // Private constructor used by factories
-    explicit Activation(ActivationType type);
+    explicit Activation(ActivationType type, float alpha = 0.0f);
 };
 
 } // namespace nn

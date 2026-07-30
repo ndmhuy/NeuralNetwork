@@ -130,7 +130,12 @@ struct MetalBackendImpl {
         bnBackwardEvalGradPSO = loadPSO(@"batch_norm_backward_eval_grad");
     }
 
+    // ── Execute Element-Wise Operations on GPU ──
+    // Orchestrates buffer allocation, argument binding, thread grid configuration, and execution.
     void executeElementwise(id<MTLComputePipelineState> pso, const float* a, const float* b, float* out, int n) {
+        // Fallback check: if the array size is small (< 65536 elements), the overhead of setting up
+        // a GPU command (command buffer creation, buffer allocation, pipeline dispatch, and context switching)
+        // is larger than the actual computation time. In these cases, it is faster to compute on the CPU.
         if (n < 65536) {
             auto sa = std::span<const float>(a, n);
             auto sb = std::span<const float>(b, n);
@@ -142,36 +147,58 @@ struct MetalBackendImpl {
             return;
         }
 
+        // Objective-C Automatic Reference Counting (ARC) block to manage memory deallocations
         @autoreleasepool {
+            // 1. Create a command buffer from the command queue (a list of commands for the GPU)
             id<MTLCommandBuffer> commandBuffer = [commandQueue commandBuffer];
+            
+            // 2. Create a compute command encoder to write commands into the command buffer
             id<MTLComputeCommandEncoder> computeEncoder = [commandBuffer computeCommandEncoder];
 
+            // 3. Set the compiled Compute Pipeline State (PSO) containing our shader code
             [computeEncoder setComputePipelineState:pso];
 
+            // 4. Allocate GPU-accessible buffers.
+            // MTLResourceStorageModeShared: unified memory mode (both CPU and GPU share the same physical memory space on Apple Silicon).
+            // newBufferWithBytes: copies the data from CPU address 'a' into the newly allocated buffer.
             id<MTLBuffer> bufferA = [device newBufferWithBytes:a length:n * sizeof(float) options:MTLResourceStorageModeShared];
             id<MTLBuffer> bufferB = [device newBufferWithBytes:b length:n * sizeof(float) options:MTLResourceStorageModeShared];
+            // newBufferWithLength: allocates uninitialized memory space for the output buffer.
             id<MTLBuffer> bufferOut = [device newBufferWithLength:n * sizeof(float) options:MTLResourceStorageModeShared];
 
-            [computeEncoder setBuffer:bufferA offset:0 atIndex:0];
-            [computeEncoder setBuffer:bufferB offset:0 atIndex:1];
-            [computeEncoder setBuffer:bufferOut offset:0 atIndex:2];
-            [computeEncoder setBytes:&n length:sizeof(int) atIndex:3];
+            // 5. Bind the buffers to their respective indices in the shader [[buffer(index)]] attributes
+            [computeEncoder setBuffer:bufferA offset:0 atIndex:0]; // Binds A to [[buffer(0)]]
+            [computeEncoder setBuffer:bufferB offset:0 atIndex:1]; // Binds B to [[buffer(1)]]
+            [computeEncoder setBuffer:bufferOut offset:0 atIndex:2]; // Binds out to [[buffer(2)]]
+            // setBytes: copies small data (like scalars/constants) directly without allocating a separate MTLBuffer.
+            [computeEncoder setBytes:&n length:sizeof(int) atIndex:3]; // Binds size n to [[buffer(3)]]
 
+            // 6. Define thread layout (Threadgroup Size & Grid Size):
+            // maxTotalThreadsPerThreadgroup: largest number of threads that can run in a single threadgroup (usually 512 or 1024).
             NSUInteger threadGroupSize = pso.maxTotalThreadsPerThreadgroup;
             if (threadGroupSize > (NSUInteger)n) threadGroupSize = n;
+            
+            // Threadgroup layout (1D: threadGroupSize x 1 x 1)
             MTLSize threadgroupSize = MTLSizeMake(threadGroupSize, 1, 1);
+            // Grid layout (1D: rounded up to the nearest multiple of threadGroupSize)
             MTLSize gridSize = MTLSizeMake((n + threadGroupSize - 1) / threadGroupSize * threadGroupSize, 1, 1);
 
+            // 7. Dispatch the threads to execute
             [computeEncoder dispatchThreads:gridSize threadsPerThreadgroup:threadgroupSize];
+            
+            // 8. Finalize command encoding
             [computeEncoder endEncoding];
 
+            // 9. Submit the command buffer to the GPU command queue and wait synchronously for execution to finish
             [commandBuffer commit];
             [commandBuffer waitUntilCompleted];
             
+            // 10. Copy results from the unified shared output buffer back to the host array 'out'
             memcpy(out, [bufferOut contents], n * sizeof(float));
         }
     }
 
+    // ── Execute Scalar Operations on GPU ──
     void executeScalar(id<MTLComputePipelineState> pso, const float* a, float s, float* out, int n) {
         if (n < 65536) {
             auto sa = std::span<const float>(a, n);
@@ -191,7 +218,7 @@ struct MetalBackendImpl {
             id<MTLBuffer> bufferOut = [device newBufferWithLength:n * sizeof(float) options:MTLResourceStorageModeShared];
 
             [computeEncoder setBuffer:bufferA offset:0 atIndex:0];
-            [computeEncoder setBytes:&s length:sizeof(float) atIndex:1];
+            [computeEncoder setBytes:&s length:sizeof(float) atIndex:1]; // Pass scalar to [[buffer(1)]]
             [computeEncoder setBuffer:bufferOut offset:0 atIndex:2];
             [computeEncoder setBytes:&n length:sizeof(int) atIndex:3];
 
@@ -850,6 +877,30 @@ void MetalBackend::softmaxBackward(std::span<const float> in, std::span<const fl
     CPUBackend::instance().softmaxBackward(in, gradOut, gradIn, numClasses);
 }
 
+void MetalBackend::leakyRelu(std::span<const float> in, std::span<float> out, float alpha) {
+    CPUBackend::instance().leakyRelu(in, out, alpha);
+}
+
+void MetalBackend::leakyReluBackward(std::span<const float> in, std::span<const float> gradOut, std::span<float> gradIn, float alpha) {
+    CPUBackend::instance().leakyReluBackward(in, gradOut, gradIn, alpha);
+}
+
+void MetalBackend::gelu(std::span<const float> in, std::span<float> out) {
+    CPUBackend::instance().gelu(in, out);
+}
+
+void MetalBackend::geluBackward(std::span<const float> in, std::span<const float> gradOut, std::span<float> gradIn) {
+    CPUBackend::instance().geluBackward(in, gradOut, gradIn);
+}
+
+void MetalBackend::silu(std::span<const float> in, std::span<float> out) {
+    CPUBackend::instance().silu(in, out);
+}
+
+void MetalBackend::siluBackward(std::span<const float> in, std::span<const float> gradOut, std::span<float> gradIn) {
+    CPUBackend::instance().siluBackward(in, gradOut, gradIn);
+}
+
 void MetalBackend::matmulTransA(std::span<const float> A, std::span<const float> B,
                                 std::span<float> C, int M, int K, int N) {
     CPUBackend::instance().matmulTransA(A, B, C, M, K, N);
@@ -908,6 +959,18 @@ void MetalBackend::adamStep(std::span<float> param, std::span<const float> grad,
                             float lr, float b1, float b2, float eps,
                             float bc1, float bc2, int N) {
     CPUBackend::instance().adamStep(param, grad, m, v, lr, b1, b2, eps, bc1, bc2, N);
+}
+
+void MetalBackend::rmspropStep(std::span<float> param, std::span<const float> grad,
+                               std::span<float> v, float lr, float alpha, float eps, int N) {
+    CPUBackend::instance().rmspropStep(param, grad, v, lr, alpha, eps, N);
+}
+
+void MetalBackend::adamwStep(std::span<float> param, std::span<const float> grad,
+                             std::span<float> m, std::span<float> v,
+                             float lr, float b1, float b2, float eps,
+                             float bc1, float bc2, float weightDecay, int N) {
+    CPUBackend::instance().adamwStep(param, grad, m, v, lr, b1, b2, eps, bc1, bc2, weightDecay, N);
 }
 
 } // namespace nn

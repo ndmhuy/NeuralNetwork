@@ -331,6 +331,93 @@ void CPUBackend::softmaxBackward(std::span<const float> in, std::span<const floa
     });
 }
 
+void CPUBackend::leakyRelu(std::span<const float> in, std::span<float> out, float alpha) {
+    int n = in.size();
+    ThreadPool::instance().parallelFor(0, n, [in, out, alpha](int start, int end) {
+        int i = start;
+#ifdef __ARM_NEON
+        float32x4_t alpha_v = vdupq_n_f32(alpha);
+        float32x4_t zero_v = vdupq_n_f32(0.0f);
+        for (; i + 3 < end; i += 4) {
+            float32x4_t x = vld1q_f32(&in[i]);
+            uint32x4_t mask = vcgtq_f32(x, zero_v);
+            float32x4_t ax = vmulq_f32(x, alpha_v);
+            vst1q_f32(&out[i], vbslq_f32(mask, x, ax));
+        }
+#endif
+        for (; i < end; ++i) {
+            out[i] = in[i] > 0.0f ? in[i] : alpha * in[i];
+        }
+    });
+}
+
+void CPUBackend::leakyReluBackward(std::span<const float> in, std::span<const float> gradOut, std::span<float> gradIn, float alpha) {
+    int n = in.size();
+    ThreadPool::instance().parallelFor(0, n, [in, gradOut, gradIn, alpha](int start, int end) {
+        int i = start;
+#ifdef __ARM_NEON
+        float32x4_t alpha_v = vdupq_n_f32(alpha);
+        float32x4_t zero_v = vdupq_n_f32(0.0f);
+        for (; i + 3 < end; i += 4) {
+            float32x4_t x = vld1q_f32(&in[i]);
+            float32x4_t go = vld1q_f32(&gradOut[i]);
+            uint32x4_t mask = vcgtq_f32(x, zero_v);
+            float32x4_t alpha_go = vmulq_f32(go, alpha_v);
+            vst1q_f32(&gradIn[i], vbslq_f32(mask, go, alpha_go));
+        }
+#endif
+        for (; i < end; ++i) {
+            gradIn[i] = in[i] > 0.0f ? gradOut[i] : alpha * gradOut[i];
+        }
+    });
+}
+
+void CPUBackend::gelu(std::span<const float> in, std::span<float> out) {
+    int n = in.size();
+    ThreadPool::instance().parallelFor(0, n, [in, out](int start, int end) {
+        for (int i = start; i < end; ++i) {
+            float x = in[i];
+            float phi = 0.79788456f * (x + 0.044715f * x * x * x);
+            out[i] = 0.5f * x * (1.0f + std::tanh(phi));
+        }
+    });
+}
+
+void CPUBackend::geluBackward(std::span<const float> in, std::span<const float> gradOut, std::span<float> gradIn) {
+    int n = in.size();
+    ThreadPool::instance().parallelFor(0, n, [in, gradOut, gradIn](int start, int end) {
+        for (int i = start; i < end; ++i) {
+            float x = in[i];
+            float phi = 0.79788456f * (x + 0.044715f * x * x * x);
+            float tanh_val = std::tanh(phi);
+            float sech2 = 1.0f - tanh_val * tanh_val;
+            float d_phi = 0.79788456f + 0.107032224f * x * x;
+            gradIn[i] = gradOut[i] * 0.5f * (1.0f + tanh_val + x * sech2 * d_phi);
+        }
+    });
+}
+
+void CPUBackend::silu(std::span<const float> in, std::span<float> out) {
+    int n = in.size();
+    ThreadPool::instance().parallelFor(0, n, [in, out](int start, int end) {
+        for (int i = start; i < end; ++i) {
+            float x = in[i];
+            out[i] = x / (1.0f + std::exp(-x));
+        }
+    });
+}
+
+void CPUBackend::siluBackward(std::span<const float> in, std::span<const float> gradOut, std::span<float> gradIn) {
+    int n = in.size();
+    ThreadPool::instance().parallelFor(0, n, [in, gradOut, gradIn](int start, int end) {
+        for (int i = start; i < end; ++i) {
+            float x = in[i];
+            float s = 1.0f / (1.0f + std::exp(-x));
+            gradIn[i] = gradOut[i] * s * (1.0f + x * (1.0f - s));
+        }
+    });
+}
+
 // ── Loss functions ──
 
 void CPUBackend::mseLoss(std::span<const float> pred, std::span<const float> target, float& loss, int N) {
@@ -771,6 +858,86 @@ void CPUBackend::adamStep(std::span<float> param, std::span<const float> grad,
             float m_hat = m[j] / bc1;
             float v_hat = v[j] / bc2;
             param[j] -= lr * m_hat / (std::sqrt(v_hat) + eps);
+        }
+    });
+}
+
+void CPUBackend::rmspropStep(std::span<float> param, std::span<const float> grad,
+                             std::span<float> v, float lr, float alpha, float eps, int N) {
+    ThreadPool::instance().parallelFor(0, N, [param, grad, v, lr, alpha, eps](int start, int end) {
+        int j = start;
+#ifdef __ARM_NEON
+        float32x4_t alpha_v = vdupq_n_f32(alpha);
+        float32x4_t one_minus_alpha_v = vdupq_n_f32(1.0f - alpha);
+        float32x4_t lr_v = vdupq_n_f32(lr);
+        float32x4_t eps_v = vdupq_n_f32(eps);
+
+        for (; j + 3 < end; j += 4) {
+            float32x4_t v_v = vld1q_f32(&v[j]);
+            float32x4_t g_v = vld1q_f32(&grad[j]);
+            float32x4_t p_v = vld1q_f32(&param[j]);
+
+            v_v = vaddq_f32(vmulq_f32(alpha_v, v_v), vmulq_f32(one_minus_alpha_v, vmulq_f32(g_v, g_v)));
+            vst1q_f32(&v[j], v_v);
+
+            float32x4_t sqrt_v = vsqrtq_f32(v_v);
+            float32x4_t update = vdivq_f32(vmulq_f32(lr_v, g_v), vaddq_f32(sqrt_v, eps_v));
+            p_v = vsubq_f32(p_v, update);
+            vst1q_f32(&param[j], p_v);
+        }
+#endif
+        for (; j < end; ++j) {
+            v[j] = alpha * v[j] + (1.0f - alpha) * grad[j] * grad[j];
+            param[j] -= lr * grad[j] / (std::sqrt(v[j]) + eps);
+        }
+    });
+}
+
+void CPUBackend::adamwStep(std::span<float> param, std::span<const float> grad,
+                           std::span<float> m, std::span<float> v,
+                           float lr, float b1, float b2, float eps,
+                           float bc1, float bc2, float weightDecay, int N) {
+    ThreadPool::instance().parallelFor(0, N, [param, grad, m, v, lr, b1, b2, eps, bc1, bc2, weightDecay](int start, int end) {
+        int j = start;
+#ifdef __ARM_NEON
+        float32x4_t b1_v = vdupq_n_f32(b1);
+        float32x4_t one_minus_b1_v = vdupq_n_f32(1.0f - b1);
+        float32x4_t b2_v = vdupq_n_f32(b2);
+        float32x4_t one_minus_b2_v = vdupq_n_f32(1.0f - b2);
+        float32x4_t lr_v = vdupq_n_f32(lr);
+        float32x4_t eps_v = vdupq_n_f32(eps);
+        float32x4_t bc1_v = vdupq_n_f32(bc1);
+        float32x4_t bc2_v = vdupq_n_f32(bc2);
+        float32x4_t decay_factor = vdupq_n_f32(1.0f - lr * weightDecay);
+
+        for (; j + 3 < end; j += 4) {
+            float32x4_t m_v = vld1q_f32(&m[j]);
+            float32x4_t v_v = vld1q_f32(&v[j]);
+            float32x4_t g_v = vld1q_f32(&grad[j]);
+            float32x4_t p_v = vld1q_f32(&param[j]);
+
+            m_v = vaddq_f32(vmulq_f32(b1_v, m_v), vmulq_f32(one_minus_b1_v, g_v));
+            vst1q_f32(&m[j], m_v);
+
+            v_v = vaddq_f32(vmulq_f32(b2_v, v_v), vmulq_f32(one_minus_b2_v, vmulq_f32(g_v, g_v)));
+            vst1q_f32(&v[j], v_v);
+
+            float32x4_t m_hat = vdivq_f32(m_v, bc1_v);
+            float32x4_t v_hat = vdivq_f32(v_v, bc2_v);
+
+            float32x4_t sqrt_v = vsqrtq_f32(v_hat);
+            float32x4_t update = vdivq_f32(vmulq_f32(lr_v, m_hat), vaddq_f32(sqrt_v, eps_v));
+            
+            p_v = vsubq_f32(vmulq_f32(p_v, decay_factor), update);
+            vst1q_f32(&param[j], p_v);
+        }
+#endif
+        for (; j < end; ++j) {
+            m[j] = b1 * m[j] + (1.0f - b1) * grad[j];
+            v[j] = b2 * v[j] + (1.0f - b2) * grad[j] * grad[j];
+            float m_hat = m[j] / bc1;
+            float v_hat = v[j] / bc2;
+            param[j] = param[j] * (1.0f - lr * weightDecay) - lr * m_hat / (std::sqrt(v_hat) + eps);
         }
     });
 }

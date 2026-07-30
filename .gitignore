@@ -21,5 +21,16 @@ lib/
 # Clangd / IDE cache
 .cache/
 
-# Generated plot images
+# Generated plot images and checkpoints
 plot_1d.png
+generated_sequence.png
+*.bin
+
+# Python virtual environment
+venv/
+ENV/
+
+# Tools & logs
+compile_commands.json
+logs/
+

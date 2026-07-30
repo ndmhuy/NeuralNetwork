@@ -41,6 +41,15 @@ public:
     virtual void softmax(std::span<const float> in, std::span<float> out, int numClasses) = 0;
     virtual void softmaxBackward(std::span<const float> in, std::span<const float> gradOut, std::span<float> gradIn, int numClasses) = 0;
 
+    virtual void leakyRelu(std::span<const float> in, std::span<float> out, float alpha) = 0;
+    virtual void leakyReluBackward(std::span<const float> in, std::span<const float> gradOut, std::span<float> gradIn, float alpha) = 0;
+
+    virtual void gelu(std::span<const float> in, std::span<float> out) = 0;
+    virtual void geluBackward(std::span<const float> in, std::span<const float> gradOut, std::span<float> gradIn) = 0;
+
+    virtual void silu(std::span<const float> in, std::span<float> out) = 0;
+    virtual void siluBackward(std::span<const float> in, std::span<const float> gradOut, std::span<float> gradIn) = 0;
+
     virtual std::string name() const = 0;
 
     // ── Transposed matmul variants ──
@@ -83,6 +92,12 @@ public:
                           std::span<float> m, std::span<float> v,
                           float lr, float b1, float b2, float eps,
                           float bc1, float bc2, int N) = 0;
+    virtual void rmspropStep(std::span<float> param, std::span<const float> grad,
+                             std::span<float> v, float lr, float alpha, float eps, int N) = 0;
+    virtual void adamwStep(std::span<float> param, std::span<const float> grad,
+                           std::span<float> m, std::span<float> v,
+                           float lr, float b1, float b2, float eps,
+                           float bc1, float bc2, float weightDecay, int N) = 0;
 };
 
 } // namespace nn
