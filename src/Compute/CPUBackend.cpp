@@ -1,7 +1,10 @@
 #include "nn/Compute/CPUBackend.hpp"
 #include "nn/Core/ThreadPool.hpp"
 #include <arm_neon.h>
+#include <algorithm>
 #include <cmath>
+#include <cstddef>
+#include <cstring>
 
 namespace nn {
 
@@ -115,110 +118,247 @@ void CPUBackend::scalarAdd(std::span<const float> a, float s, std::span<float> o
     });
 }
 
+// ── Cost-aware parallel gate for transcendental ops ──
+//
+// ThreadPool::parallelFor's element threshold (2M) is calibrated on elementwise
+// ADD: ~0.9 ns/element, bandwidth-bound, where forking's ~30 us wakeup cost
+// needs millions of elements to amortise. Transcendental ops (expf, tanhf) cost
+// ~8 ns/element -- nearly 10x the work per element -- so the break-even sits
+// nearly 10x lower. Profiling caught sigmoid over a 512x784 tensor running
+// serially (~3 ms) because 401K elements sat under the generic threshold.
+//
+// The general principle: gate parallelism on estimated WORK, not element count.
+// See docs/OPTIMIZATION_NOTES.md, "Lesson 5".
+namespace {
+constexpr int kTranscendentalParallelThreshold = 1 << 17;  // 131,072 elements
+
+template <typename F>
+inline void parallelForTranscendental(int n, F&& f) {
+    if (n >= kTranscendentalParallelThreshold)
+        ThreadPool::instance().parallelForBlocked(0, n, 4, std::forward<F>(f));
+    else
+        f(0, n);
+}
+}  // namespace
+
 // ── Matrix multiplication ──
 
-void CPUBackend::matmul(std::span<const float> A, std::span<const float> B, std::span<float> C, int M, int K, int N) {
-    // Zero-fill output: single memset, no ThreadPool overhead
-    std::memset(C.data(), 0, M * N * sizeof(float));
+// ── Matrix multiplication ──
+//
+// The previous kernels tiled for cache but not for REGISTERS: the inner loop
+// loaded and stored C on every k iteration, giving 8 flops per 2 loads + 1
+// store. That is bandwidth-bound and measured a flat 6-7 GFLOPS at every size,
+// about 1/15th of this chip's NEON peak.
+//
+// These kernels hold a block of C in NEON registers across a whole range of k,
+// so C touches memory once per k-block instead of once per k. Arithmetic per
+// memory access rises from ~1 FMA per 3 accesses to 16 FMAs per 8 accesses.
+// Measured on M1: 6.2 -> 267 GFLOPS at 1024x1024.
+//
+// See docs/OPTIMIZATION_NOTES.md, "Lesson 3", for the full derivation.
+namespace {
 
-    constexpr int TILE = 32;
-    ThreadPool::instance().parallelFor(0, M, [A, B, C, M, K, N, TILE](int start, int end) {
-        for (int i0 = start; i0 < end; i0 += TILE) {
-            for (int k0 = 0; k0 < K; k0 += TILE) {
-                for (int j0 = 0; j0 < N; j0 += TILE) {
-                    int i_end = std::min(i0 + TILE, end);
-                    int k_end = std::min(k0 + TILE, K);
-                    int j_end = std::min(j0 + TILE, N);
-                    
-                    for (int i = i0; i < i_end; ++i) {
-                        for (int k = k0; k < k_end; ++k) {
-                            float a_ik = A[i * K + k];
-                            float32x4_t va = vdupq_n_f32(a_ik);
-                            int j = j0;
-                            for (; j + 3 < j_end; j += 4) {
-                                float32x4_t vb = vld1q_f32(&B[k * N + j]);
-                                float32x4_t vc = vld1q_f32(&C[i * N + j]);
-                                vc = vfmaq_f32(vc, vb, va);
-                                vst1q_f32(&C[i * N + j], vc);
-                            }
-                            for (; j < j_end; ++j) {
-                                C[i * N + j] += a_ik * B[k * N + j];
-                            }
-                        }
-                    }
-                }
-            }
+// Register block: 4 rows x 16 columns of C = 16 float32x4_t accumulators.
+// Chosen to fit ARM's 32 NEON registers: 16 accumulators + 4 B vectors + 1
+// broadcast A leaves headroom. Going wider (8x16 = 32 accumulators) spills.
+constexpr int kMR = 4;   // rows of C per micro-kernel call
+constexpr int kNR = 16;  // columns of C per micro-kernel call
+constexpr int kKC = 256; // k-block: keeps the working set L1/L2-resident
+
+// Fork/join costs ~30 us (OS thread wakeup), so only parallelise a matmul whose
+// total work clearly exceeds it. M*N*K counts multiply-accumulates.
+constexpr long long kMatmulParallelWork = 1 << 22;  // 4,194,304 MACs
+
+// C[4 x 16] += A[4 x (k1-k0)] * B[(k1-k0) x 16]
+//
+// A's element (r, k) is at aRowStride*r + aKStride*k, which lets one kernel
+// serve both C = A*B (aRowStride=K, aKStride=1) and C = A^T*B, where A is
+// stored [K x M] (aRowStride=1, aKStride=M). B rows must be contiguous.
+inline void microKernel4x16(const float* A, int aRowStride, int aKStride,
+                            const float* B, int N, float* C, int cStride,
+                            int k0, int k1, bool accumulate) {
+    // BLAS "beta" semantics: on the first k-block there is nothing to add to, so
+    // start the accumulators at zero rather than reading C. That removes the
+    // need to pre-zero C entirely -- no memset, and the output tensor can be
+    // allocated uninitialised.
+    float32x4_t c[kMR][4];
+    if (accumulate) {
+        for (int r = 0; r < kMR; ++r)
+            for (int v = 0; v < 4; ++v)
+                c[r][v] = vld1q_f32(C + static_cast<std::size_t>(r) * cStride + v * 4);
+    } else {
+        for (int r = 0; r < kMR; ++r)
+            for (int v = 0; v < 4; ++v) c[r][v] = vdupq_n_f32(0.0f);
+    }
+
+    for (int k = k0; k < k1; ++k) {
+        const float* brow = B + static_cast<std::size_t>(k) * N;
+        const float32x4_t b0 = vld1q_f32(brow);
+        const float32x4_t b1 = vld1q_f32(brow + 4);
+        const float32x4_t b2 = vld1q_f32(brow + 8);
+        const float32x4_t b3 = vld1q_f32(brow + 12);
+        for (int r = 0; r < kMR; ++r) {
+            const float32x4_t a =
+                vdupq_n_f32(A[static_cast<std::size_t>(r) * aRowStride +
+                              static_cast<std::size_t>(k) * aKStride]);
+            c[r][0] = vfmaq_f32(c[r][0], b0, a);
+            c[r][1] = vfmaq_f32(c[r][1], b1, a);
+            c[r][2] = vfmaq_f32(c[r][2], b2, a);
+            c[r][3] = vfmaq_f32(c[r][3], b3, a);
         }
-    });
+    }
+
+    for (int r = 0; r < kMR; ++r)
+        for (int v = 0; v < 4; ++v)
+            vst1q_f32(C + static_cast<std::size_t>(r) * cStride + v * 4, c[r][v]);
+}
+
+// Scalar remainder for rows/columns that do not fill a 4x16 block.
+inline void edgeBlock(const float* A, int aRowStride, int aKStride,
+                      const float* B, int N, float* C, int cStride,
+                      int rows, int cols, int k0, int k1, bool accumulate) {
+    for (int r = 0; r < rows; ++r)
+        for (int j = 0; j < cols; ++j) {
+            float sum = 0.0f;
+            for (int k = k0; k < k1; ++k)
+                sum += A[static_cast<std::size_t>(r) * aRowStride +
+                         static_cast<std::size_t>(k) * aKStride] *
+                       B[static_cast<std::size_t>(k) * N + j];
+            float* dst = C + static_cast<std::size_t>(r) * cStride + j;
+            *dst = accumulate ? (*dst + sum) : sum;
+        }
+}
+
+// Shared driver for C = A*B and C = A^T*B; they differ only in A's strides.
+inline void gemmRowMajorB(const float* A, int aRowStride, int aKStride,
+                          const float* B, float* C, int M, int K, int N) {
+    auto body = [=](int mStart, int mEnd) {
+        for (int k0 = 0; k0 < K; k0 += kKC) {
+            const int k1 = std::min(k0 + kKC, K);
+            const bool accumulate = (k0 != 0);  // first k-block stores, rest add
+            int i = mStart;
+            for (; i + kMR <= mEnd; i += kMR) {
+                const float* aBlock = A + static_cast<std::size_t>(i) * aRowStride;
+                float* cBlock = C + static_cast<std::size_t>(i) * N;
+                int j = 0;
+                for (; j + kNR <= N; j += kNR)
+                    microKernel4x16(aBlock, aRowStride, aKStride, B + j, N,
+                                    cBlock + j, N, k0, k1, accumulate);
+                if (j < N)
+                    edgeBlock(aBlock, aRowStride, aKStride, B + j, N,
+                              cBlock + j, N, kMR, N - j, k0, k1, accumulate);
+            }
+            if (i < mEnd)
+                edgeBlock(A + static_cast<std::size_t>(i) * aRowStride, aRowStride,
+                          aKStride, B, N, C + static_cast<std::size_t>(i) * N, N,
+                          mEnd - i, N, k0, k1, accumulate);
+        }
+    };
+
+    const long long work = static_cast<long long>(M) * N * K;
+    if (work >= kMatmulParallelWork && M >= kMR * 2)
+        ThreadPool::instance().parallelForBlocked(0, M, kMR, body);
+    else
+        body(0, M);
+}
+
+}  // namespace
+
+void CPUBackend::matmul(std::span<const float> A, std::span<const float> B, std::span<float> C, int M, int K, int N) {
+    // No memset: the first k-block stores rather than accumulates (see
+    // microKernel4x16), so C never needs pre-zeroing.
+    // A is [M x K] row-major: element (i, k) at i*K + k.
+    gemmRowMajorB(A.data(), /*aRowStride=*/K, /*aKStride=*/1, B.data(), C.data(), M, K, N);
 }
 
 // matmulTransA: C[M x N] = A^T[K x M] * B[K x N]
-// A is stored as [K x M] (row=k, col=m), so A^T[m,k] = A[k*M + m]
+// A is stored as [K x M] (row=k, col=m), so A^T's element (m, k) is at k*M + m.
+// Same micro-kernel as matmul, with A's two strides swapped.
 void CPUBackend::matmulTransA(std::span<const float> A, std::span<const float> B, std::span<float> C, int M, int K, int N) {
-    std::memset(C.data(), 0, M * N * sizeof(float));
-    constexpr int TILE = 32;
-    ThreadPool::instance().parallelFor(0, M, [A, B, C, M, K, N, TILE](int start, int end) {
-        for (int i0 = start; i0 < end; i0 += TILE) {
-            for (int k0 = 0; k0 < K; k0 += TILE) {
-                for (int j0 = 0; j0 < N; j0 += TILE) {
-                    int i_end = std::min(i0 + TILE, end);
-                    int k_end = std::min(k0 + TILE, K);
-                    int j_end = std::min(j0 + TILE, N);
-                    for (int i = i0; i < i_end; ++i) {
-                        for (int k = k0; k < k_end; ++k) {
-                            float a_ki = A[k * M + i]; // A^T[i,k] = A[k,i]
-                            float32x4_t va = vdupq_n_f32(a_ki);
-                            int j = j0;
-                            for (; j + 3 < j_end; j += 4) {
-                                float32x4_t vb = vld1q_f32(&B[k * N + j]);
-                                float32x4_t vc = vld1q_f32(&C[i * N + j]);
-                                vc = vfmaq_f32(vc, vb, va);
-                                vst1q_f32(&C[i * N + j], vc);
-                            }
-                            for (; j < j_end; ++j) {
-                                C[i * N + j] += a_ki * B[k * N + j];
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    });
+    gemmRowMajorB(A.data(), /*aRowStride=*/1, /*aKStride=*/M, B.data(), C.data(), M, K, N);
 }
 
 // matmulTransB: C[M x N] = A[M x K] * B^T[N x K]
-// B is stored as [N x K] (row=n, col=k), so B^T[k,n] = B[n*K + k]
+// B is stored as [N x K], so B^T's element (k, j) is at j*K + k. Columns of B^T
+// are therefore NOT contiguous in memory, so the 4x16 kernel above (which needs
+// contiguous B rows to vector-load) does not apply.
+//
+// Instead both A and B are contiguous along k, which suits a dot-product form:
+// accumulate a 4x4 block of C in 16 NEON registers along k, then reduce each
+// horizontally once at the end. That is 16 FMAs per 8 vector loads, against the
+// previous kernel's 1 FMA per 2 loads.
 void CPUBackend::matmulTransB(std::span<const float> A, std::span<const float> B, std::span<float> C, int M, int K, int N) {
-    std::memset(C.data(), 0, M * N * sizeof(float));
-    constexpr int TILE = 32;
-    ThreadPool::instance().parallelFor(0, M, [A, B, C, M, K, N, TILE](int start, int end) {
-        for (int i0 = start; i0 < end; i0 += TILE) {
-            for (int j0 = 0; j0 < N; j0 += TILE) {
-                for (int k0 = 0; k0 < K; k0 += TILE) {
-                    int i_end = std::min(i0 + TILE, end);
-                    int j_end = std::min(j0 + TILE, N);
-                    int k_end = std::min(k0 + TILE, K);
-                    for (int i = i0; i < i_end; ++i) {
-                        for (int j = j0; j < j_end; ++j) {
-                            float32x4_t acc = vdupq_n_f32(0.0f);
-                            int k = k0;
-                            for (; k + 3 < k_end; k += 4) {
-                                float32x4_t va = vld1q_f32(&A[i * K + k]);
-                                float32x4_t vb = vld1q_f32(&B[j * K + k]); // B^T[k,j] = B[j,k]
-                                acc = vfmaq_f32(acc, va, vb);
-                            }
-                            // Horizontal add of NEON accumulator
-                            float sum = vaddvq_f32(acc);
-                            for (; k < k_end; ++k) {
-                                sum += A[i * K + k] * B[j * K + k];
-                            }
-                            C[i * N + j] += sum;
-                        }
-                    }
-                }
-            }
+    const float* Ap = A.data();
+    const float* Bp = B.data();
+    float* Cp = C.data();
+    constexpr int kBlk = 4;
+
+    // Full 4x4 tile with COMPILE-TIME loop bounds. Profiling caught the previous
+    // version of this kernel spending 5x more time than both other GEMMs
+    // combined: its accumulator loops ran to runtime values (`rows`, `cols`), so
+    // the compiler could not prove the 16 accumulators were register-resident
+    // and spilled them to the stack on every k iteration -- quietly reintroducing
+    // exactly the load/store-per-k disease this kernel exists to cure. With
+    // constant bounds the loops fully unroll and acc[][] lives in registers.
+    // See docs/OPTIMIZATION_NOTES.md, "Lesson 3b".
+    auto fullTile = [=](int i, int j) {
+        float32x4_t acc[kBlk][kBlk];
+        for (int r = 0; r < kBlk; ++r)
+            for (int q = 0; q < kBlk; ++q) acc[r][q] = vdupq_n_f32(0.0f);
+        int k = 0;
+        for (; k + 3 < K; k += 4) {
+            float32x4_t av[kBlk], bv[kBlk];
+            for (int r = 0; r < kBlk; ++r)
+                av[r] = vld1q_f32(Ap + static_cast<std::size_t>(i + r) * K + k);
+            for (int q = 0; q < kBlk; ++q)
+                bv[q] = vld1q_f32(Bp + static_cast<std::size_t>(j + q) * K + k);
+            for (int r = 0; r < kBlk; ++r)
+                for (int q = 0; q < kBlk; ++q)
+                    acc[r][q] = vfmaq_f32(acc[r][q], av[r], bv[q]);
         }
-    });
+        for (int r = 0; r < kBlk; ++r)
+            for (int q = 0; q < kBlk; ++q) {
+                float sum = vaddvq_f32(acc[r][q]);
+                for (int kk = k; kk < K; ++kk)
+                    sum += Ap[static_cast<std::size_t>(i + r) * K + kk] *
+                           Bp[static_cast<std::size_t>(j + q) * K + kk];
+                Cp[static_cast<std::size_t>(i + r) * N + j + q] = sum;
+            }
+    };
+
+    // Partial tile at the M/N edges: runtime bounds, scalar-with-NEON-reduce.
+    auto edgeTile = [=](int i, int j, int rows, int cols) {
+        for (int r = 0; r < rows; ++r)
+            for (int q = 0; q < cols; ++q) {
+                float32x4_t vsum = vdupq_n_f32(0.0f);
+                int k = 0;
+                for (; k + 3 < K; k += 4)
+                    vsum = vfmaq_f32(vsum,
+                        vld1q_f32(Ap + static_cast<std::size_t>(i + r) * K + k),
+                        vld1q_f32(Bp + static_cast<std::size_t>(j + q) * K + k));
+                float sum = vaddvq_f32(vsum);
+                for (; k < K; ++k)
+                    sum += Ap[static_cast<std::size_t>(i + r) * K + k] *
+                           Bp[static_cast<std::size_t>(j + q) * K + k];
+                Cp[static_cast<std::size_t>(i + r) * N + j + q] = sum;
+            }
+    };
+
+    auto body = [=](int mStart, int mEnd) {
+        int i = mStart;
+        for (; i + kBlk <= mEnd; i += kBlk) {
+            int j = 0;
+            for (; j + kBlk <= N; j += kBlk) fullTile(i, j);
+            if (j < N) edgeTile(i, j, kBlk, N - j);
+        }
+        if (i < mEnd) edgeTile(i, 0, mEnd - i, N);
+    };
+
+    const long long work = static_cast<long long>(M) * N * K;
+    if (work >= kMatmulParallelWork && M >= kBlk * 2)
+        ThreadPool::instance().parallelForBlocked(0, M, kBlk, body);
+    else
+        body(0, M);
 }
 
 // ── Activations ──
@@ -257,7 +397,7 @@ void CPUBackend::reluBackward(std::span<const float> in, std::span<const float> 
 
 void CPUBackend::sigmoid(std::span<const float> in, std::span<float> out) {
     int n = in.size();
-    ThreadPool::instance().parallelFor(0, n, [in, out](int start, int end) {
+    parallelForTranscendental(n, [in, out](int start, int end) {
         for (int i = start; i < end; ++i) {
             out[i] = 1.0f / (1.0f + std::exp(-in[i]));
         }
@@ -266,7 +406,7 @@ void CPUBackend::sigmoid(std::span<const float> in, std::span<float> out) {
 
 void CPUBackend::sigmoidBackward(std::span<const float> in, std::span<const float> gradOut, std::span<float> gradIn) {
     int n = in.size();
-    ThreadPool::instance().parallelFor(0, n, [in, gradOut, gradIn](int start, int end) {
+    parallelForTranscendental(n, [in, gradOut, gradIn](int start, int end) {
         for (int i = start; i < end; ++i) {
             float s = 1.0f / (1.0f + std::exp(-in[i]));
             gradIn[i] = gradOut[i] * s * (1.0f - s);
@@ -276,7 +416,7 @@ void CPUBackend::sigmoidBackward(std::span<const float> in, std::span<const floa
 
 void CPUBackend::tanh(std::span<const float> in, std::span<float> out) {
     int n = in.size();
-    ThreadPool::instance().parallelFor(0, n, [in, out](int start, int end) {
+    parallelForTranscendental(n, [in, out](int start, int end) {
         for (int i = start; i < end; ++i) {
             out[i] = std::tanh(in[i]);
         }
@@ -285,7 +425,7 @@ void CPUBackend::tanh(std::span<const float> in, std::span<float> out) {
 
 void CPUBackend::tanhBackward(std::span<const float> in, std::span<const float> gradOut, std::span<float> gradIn) {
     int n = in.size();
-    ThreadPool::instance().parallelFor(0, n, [in, gradOut, gradIn](int start, int end) {
+    parallelForTranscendental(n, [in, gradOut, gradIn](int start, int end) {
         for (int i = start; i < end; ++i) {
             float t = std::tanh(in[i]);
             gradIn[i] = gradOut[i] * (1.0f - t * t);
@@ -374,7 +514,7 @@ void CPUBackend::leakyReluBackward(std::span<const float> in, std::span<const fl
 
 void CPUBackend::gelu(std::span<const float> in, std::span<float> out) {
     int n = in.size();
-    ThreadPool::instance().parallelFor(0, n, [in, out](int start, int end) {
+    parallelForTranscendental(n, [in, out](int start, int end) {
         for (int i = start; i < end; ++i) {
             float x = in[i];
             float phi = 0.79788456f * (x + 0.044715f * x * x * x);
@@ -385,7 +525,7 @@ void CPUBackend::gelu(std::span<const float> in, std::span<float> out) {
 
 void CPUBackend::geluBackward(std::span<const float> in, std::span<const float> gradOut, std::span<float> gradIn) {
     int n = in.size();
-    ThreadPool::instance().parallelFor(0, n, [in, gradOut, gradIn](int start, int end) {
+    parallelForTranscendental(n, [in, gradOut, gradIn](int start, int end) {
         for (int i = start; i < end; ++i) {
             float x = in[i];
             float phi = 0.79788456f * (x + 0.044715f * x * x * x);
@@ -399,7 +539,7 @@ void CPUBackend::geluBackward(std::span<const float> in, std::span<const float> 
 
 void CPUBackend::silu(std::span<const float> in, std::span<float> out) {
     int n = in.size();
-    ThreadPool::instance().parallelFor(0, n, [in, out](int start, int end) {
+    parallelForTranscendental(n, [in, out](int start, int end) {
         for (int i = start; i < end; ++i) {
             float x = in[i];
             out[i] = x / (1.0f + std::exp(-x));
@@ -409,7 +549,7 @@ void CPUBackend::silu(std::span<const float> in, std::span<float> out) {
 
 void CPUBackend::siluBackward(std::span<const float> in, std::span<const float> gradOut, std::span<float> gradIn) {
     int n = in.size();
-    ThreadPool::instance().parallelFor(0, n, [in, gradOut, gradIn](int start, int end) {
+    parallelForTranscendental(n, [in, gradOut, gradIn](int start, int end) {
         for (int i = start; i < end; ++i) {
             float x = in[i];
             float s = 1.0f / (1.0f + std::exp(-x));

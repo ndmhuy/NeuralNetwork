@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>README — NeuralNetwork (CS200-Cpp)</title>
+<style>
+:root{--bg:#fcfcfd;--surface:#fff;--line:#e4e4e9;--tx:#18181b;--mut:#52525b;--dim:#8b8b94;
+ --accent:#2563eb;--accent-soft:#eff4ff;--ok:#15803d;--warn:#b45309;--code:#f4f4f6;
+ --ui:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
+ --mono:ui-monospace,'SF Mono',Menlo,monospace}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1013;--surface:#17181c;
+ --line:#2a2c33;--tx:#ececef;--mut:#a1a1aa;--dim:#71717a;--accent:#7ba2ff;--accent-soft:#1a2036;
+ --ok:#4ade80;--warn:#fbbf24;--code:#1d1f24}}
+:root[data-theme="dark"]{--bg:#0f1013;--surface:#17181c;--line:#2a2c33;--tx:#ececef;--mut:#a1a1aa;
+ --dim:#71717a;--accent:#7ba2ff;--accent-soft:#1a2036;--ok:#4ade80;--warn:#fbbf24;--code:#1d1f24}
+*{box-sizing:border-box}
+html{background:var(--bg);scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:var(--ui);font-size:15.5px;
+ line-height:1.68;padding:38px 20px 80px}
+main{max-width:78ch;margin:0 auto}
+.banner{background:var(--accent-soft);border:1px solid var(--line);border-left:3px solid var(--accent);
+ border-radius:0 9px 9px 0;padding:11px 15px;margin:0 0 26px;font-size:13px;color:var(--mut)}
+.banner b{color:var(--accent)}
+.banner code{background:transparent;border:none;padding:0;color:var(--tx)}
+.stamp{font-family:var(--mono);font-size:11.5px;color:var(--dim);margin-top:5px}
+h1{font-size:clamp(25px,4.5vw,34px);line-height:1.15;letter-spacing:-.021em;margin:0 0 14px;
+ text-wrap:balance}
+h2{font-size:21px;margin:38px 0 10px;letter-spacing:-.012em;padding-bottom:6px;
+ border-bottom:1px solid var(--line)}
+h3{font-size:17.5px;margin:26px 0 7px}
+h4,h5,h6{font-size:15px;margin:20px 0 6px;color:var(--mut);text-transform:none}
+p,li{color:var(--mut)}
+strong{color:var(--tx);font-weight:600}
+a{color:var(--accent);text-decoration:none;border-bottom:1px solid transparent}
+a:hover,a:focus-visible{border-bottom-color:currentColor}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:3px}
+code{font-family:var(--mono);font-size:.87em;background:var(--code);padding:1.5px 5px;
+ border-radius:4px;border:1px solid var(--line)}
+pre{background:var(--code);border:1px solid var(--line);border-radius:9px;padding:13px 15px;
+ overflow-x:auto;margin:14px 0}
+pre code{background:none;border:none;padding:0;font-size:13px;line-height:1.58}
+blockquote{margin:14px 0;padding:10px 16px;border-left:2px solid var(--warn);background:var(--surface);
+ border-radius:0 7px 7px 0;color:var(--mut)}
+blockquote p:first-child{margin-top:0}blockquote p:last-child{margin-bottom:0}
+table{border-collapse:collapse;width:100%;font-size:13.5px;margin:0}
+.tbl{overflow-x:auto;border:1px solid var(--line);border-radius:9px;margin:15px 0}
+th,td{text-align:left;padding:8px 13px;border-bottom:1px solid var(--line)}
+th{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--dim);font-weight:650;
+ background:var(--code)}
+td{color:var(--mut);font-variant-numeric:tabular-nums}
+tr:last-child td{border-bottom:none}
+hr{border:none;border-top:1px solid var(--line);margin:30px 0}
+ul,ol{padding-left:24px}
+li{margin:5px 0}
+/* GFM task lists: python-markdown emits literal [ ] / [x], swapped for real boxes below */
+li.task{list-style:none;margin-left:-22px;padding-left:26px;position:relative}
+li.task::before{position:absolute;left:0;top:0;font-family:var(--mono);font-size:13px}
+li.done::before{content:"\2611";color:var(--ok)}
+li.todo::before{content:"\2610";color:var(--dim)}
+li.done{color:var(--dim)}
+img{max-width:100%;height:auto}
+footer{max-width:78ch;margin:52px auto 0;padding-top:16px;border-top:1px solid var(--line);
+ font-size:12.5px;color:var(--dim)}
+.idx{list-style:none;padding:0}
+.idx li{margin:9px 0;padding:12px 15px;background:var(--surface);border:1px solid var(--line);
+ border-radius:9px}
+.idx a{font-size:16px;font-weight:600}
+.idx .meta{font-family:var(--mono);font-size:11.5px;color:var(--dim);margin-top:3px}
+@media print{body{padding:0;font-size:10.5pt}.banner{border-left-width:2px}
+ h2,h3{page-break-after:avoid}pre,.tbl,blockquote{page-break-inside:avoid}}
+</style></head><body><main>
+<div class="banner">
+<b>Generated view — do not edit.</b> This is a rendered copy of <code>README.md</code>;
+edit the markdown and re-run <code>render_docs.py</code>. Gitignored by design (g-rule-14 class A).
+<div class="stamp">source README.md · modified 2026-08-20 13:56 UTC · rendered 2026-08-21 11:41 UTC · commit 88fb169</div>
+</div>
+<h1 align="center">nn — a C++20 deep learning library, from scratch</h1>
+
+<p align="center">
+  <em>Tensors, autograd, NEON SIMD kernels and Metal GPU compute — no BLAS, no dependencies.</em>
+</p>
+
+<p align="center">
+  <img alt="C++20" src="https://img.shields.io/badge/C%2B%2B-20-blue.svg">
+  <img alt="platform" src="https://img.shields.io/badge/platform-macOS%20ARM64-lightgrey.svg">
+  <img alt="build" src="https://img.shields.io/badge/build-CMake%20%E2%89%A5%203.16-brightgreen.svg">
+  <img alt="deps" src="https://img.shields.io/badge/dependencies-none-success.svg">
+  <img alt="tests" src="https://img.shields.io/badge/tests-passing-brightgreen.svg">
+</p>
+
+<hr />
+<p>A PyTorch-shaped deep learning library written from first principles in C++20:
+its own tensor type with zero-copy views, a dynamic-graph autograd engine,
+hand-written ARM NEON kernels, and custom Metal compute shaders. Nothing is
+delegated to BLAS or MPS — every kernel here is in this repository.</p>
+<p>It trains real models. Included demos cover an MLP, a deep residual VAE on MNIST,
+a conditional DDPM diffusion model, a DQN agent, and a Deep-CFR poker agent.</p>
+<p><strong>Why it might interest you:</strong> the <a href="docs/OPTIMIZATION_NOTES.md">optimisation notes</a>
+document the performance work as 13 lessons with measurements and derivations —
+including the roofline model that predicted a kernel's throughput to within 2%,
+and three optimisations that <em>failed</em> and why.</p>
+<h2 id="quick-start">Quick start</h2>
+<pre><code class="language-bash">git clone &lt;repo-url&gt; &amp;&amp; cd CS200-Cpp
+mkdir build &amp;&amp; cd build
+cmake ..          # defaults to Release: -O3 -DNDEBUG -mcpu=native
+make -j8
+./nn_demo
+</code></pre>
+<blockquote>
+<p>[!IMPORTANT]
+Build with optimisation. The NEON intrinsics and lazy expression templates are
+inline-or-nothing: an unoptimised build measures <strong>9-14x slower</strong>. A bare
+<code>cmake ..</code> now defaults to Release, so this is only a hazard if you pass
+<code>-DCMAKE_BUILD_TYPE=Debug</code> explicitly.</p>
+</blockquote>
+<h2 id="a-complete-training-loop">A complete training loop</h2>
+<pre><code class="language-cpp">#include &quot;nn/Module/SequentialBuilder.hpp&quot;
+#include &quot;nn/Module/Linear.hpp&quot;
+#include &quot;nn/Module/Activation.hpp&quot;
+#include &quot;nn/Loss/MSELoss.hpp&quot;
+#include &quot;nn/Optim/SGD.hpp&quot;
+
+using namespace nn;
+
+auto model = SequentialBuilder()
+    .add&lt;Linear&gt;(784, 128)
+    .add&lt;BatchNorm&gt;(128)
+    .add(Activation::ReLU())
+    .add&lt;Dropout&gt;(0.2f)
+    .add&lt;Linear&gt;(128, 10)
+    .add(Activation::Softmax())
+    .build();
+
+SGD      optimizer(0.003f);
+MSELoss  criterion;
+auto     params = model-&gt;parameters();
+
+for (int epoch = 0; epoch &lt; 100; ++epoch) {
+    Tensor yHat = model-&gt;forward(X);       // builds the autograd graph
+    Tensor loss = criterion(yHat, Y);      // forward(), NOT compute() — see below
+    loss.backward();                       // reverse-mode autodiff
+    optimizer.step(params);
+    optimizer.zeroGrad(params);
+}
+</code></pre>
+<p>Switch device with one line — every kernel has a CPU and a Metal path:</p>
+<pre><code class="language-cpp">Device::setActive(Device::cpu());     // ARM NEON + ThreadPool
+Device::setActive(Device::metal());   // Metal compute shaders
+</code></pre>
+<p>📘 <strong><a href="docs/USAGE.html">Full usage guide →</a></strong> — tensors, views, autograd, custom
+modules, checkpoints, and the gotchas that cost real debugging time.</p>
+<h2 id="performance">Performance</h2>
+<p>Measured on an Apple M1 (4P+4E, 7-core GPU) against PyTorch 2.13.0. Full
+methodology, and why each number is what it is, in
+<strong><a href="benchmark_results.md">benchmark_results.md</a></strong>.</p>
+<h3 id="where-the-optimisation-work-got-to">Where the optimisation work got to</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Benchmark</th>
+<th style="text-align: right;">Before</th>
+<th style="text-align: right;">After</th>
+<th style="text-align: right;">Speedup</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>matmul 1024³ (CPU)</td>
+<td style="text-align: right;">351.6 ms</td>
+<td style="text-align: right;"><strong>8.8–12.4 ms</strong></td>
+<td style="text-align: right;"><strong>~30–40x</strong></td>
+</tr>
+<tr>
+<td>matmul 1024³ (GPU)</td>
+<td style="text-align: right;">22.3 ms</td>
+<td style="text-align: right;"><strong>6.0 ms</strong></td>
+<td style="text-align: right;"><strong>3.4x</strong></td>
+</tr>
+<tr>
+<td>VAE training step</td>
+<td style="text-align: right;">169.3 ms</td>
+<td style="text-align: right;"><strong>~18.4 ms</strong></td>
+<td style="text-align: right;"><strong>~9x</strong></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="versus-pytorch">Versus PyTorch</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th></th>
+<th style="text-align: right;">This library</th>
+<th style="text-align: right;">PyTorch</th>
+<th style="text-align: right;">Ratio</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>matmul 1024³ CPU</td>
+<td style="text-align: right;">8.8–12.4 ms</td>
+<td style="text-align: right;">2.9 ms</td>
+<td style="text-align: right;"><strong>0.24–0.33x</strong></td>
+</tr>
+<tr>
+<td>VAE training step</td>
+<td style="text-align: right;">~18.4 ms</td>
+<td style="text-align: right;">7.0 ms</td>
+<td style="text-align: right;"><strong>~0.38x</strong></td>
+</tr>
+<tr>
+<td>elementwise <code>a+b</code> (256 MB)</td>
+<td style="text-align: right;"><strong>36.7 GB/s</strong></td>
+<td style="text-align: right;">22.0 GB/s</td>
+<td style="text-align: right;"><strong>1.7x faster</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>PyTorch's CPU GEMM reaches 607–757 GFLOPS — <em>above</em> this chip's ~540 GFLOPS NEON
+peak — because Accelerate dispatches to the <strong>AMX matrix coprocessor</strong>, which is
+undocumented and unreachable from <code>arm_neon.h</code> on M1–M3. That puts a hard ceiling
+of ~0.31x on any pure-NEON GEMM. At 0.24–0.33x, essentially all the remaining gap
+is coprocessor access rather than code quality — and single-core throughput is
+<strong>82 GFLOPS against the P-core's 102 GFLOPS peak, or 80% of theoretical</strong>.</p>
+<p>On bandwidth-bound elementwise work, where both implementations hit the same
+memory wall, this library is <strong>1.7x faster</strong> — PyTorch's per-op dispatch is pure
+loss there.</p>
+<blockquote>
+<p>[!NOTE]
+This is a fanless M1 and it throttles: the same binary measured 8.84 ms and
+14.37 ms for 1024³ minutes apart. Ranges are real spread, not rounding.</p>
+</blockquote>
+<p>🚀 <strong><a href="docs/ROADMAP.html">Optimisation roadmap →</a></strong> — what is left, which technique
+each item needs, and the arithmetic showing what it is worth.</p>
+<h2 id="features">Features</h2>
+<p><strong>Tensor system</strong> — N-dimensional tensors, <code>shared_ptr</code> storage (Flyweight),
+zero-copy views, PyTorch <code>reshape</code>/<code>view</code> semantics, <code>contiguous()</code>, <code>clone()</code>,
+128-byte aligned allocation, <code>Tensor::empty()</code> for fill-free output buffers, and
+lazy expression templates (<code>.lazy()</code>) that fuse elementwise chains.</p>
+<p><strong>Autograd</strong> — dynamic graph, reverse topological sort, shared <code>AutogradMeta</code>
+across views, <code>NoGrad</code> scope guard, fused <code>ExprBackward</code> gradients.</p>
+<p><strong>Layers</strong> — <code>Linear</code> (Xavier), <code>BatchNorm</code>, <code>Dropout</code>, <code>ResidualBlock</code>
+(identity + projection), and <code>Activation</code>: ReLU, Sigmoid, Tanh, Softmax,
+LeakyReLU, GELU, SiLU.</p>
+<p><strong>Optimisers</strong> — SGD (+momentum), Adam, RMSProp, AdamW.</p>
+<p><strong>Compute backends</strong> — <code>CPUBackend</code> (NEON intrinsics, register-blocked GEMM,
+work-aware ThreadPool) and <code>MetalBackend</code> (register-tiled compute shaders,
+build-time embedded, pooled buffers).</p>
+<p><strong>Training</strong> — <code>DataLoader</code> with shuffling and iterators, <code>Checkpoint</code>
+save/load (Memento), <code>TrainingCallback</code> observers, early stopping.</p>
+<details>
+<summary><strong>Design patterns used (13)</strong></summary>
+
+| Pattern | Implementation |
+|---|---|
+| Strategy | `Backend` → `CPUBackend`, `MetalBackend` |
+| Abstract Factory | `Device::createBackend()` |
+| Template Method | `Module::forward()` / `backward()` |
+| Factory Method | `Activation::ReLU()`, `::GELU()`, … |
+| Chain of Responsibility | `Sequential::forward()` |
+| Observer | `TrainingCallback` |
+| Singleton | `ThreadPool::instance()` |
+| Builder | `SequentialBuilder` |
+| Flyweight | `Storage` shared via `shared_ptr` |
+| Memento | `Checkpoint::save()` / `load()` |
+| CRTP | `TensorBase<Derived>` |
+| Proxy | Expression templates (`.lazy()`) |
+| Iterator | `DataLoader::begin()` / `end()` |
+
+</details>
+
+<h2 id="demos">Demos</h2>
+<pre><code class="language-bash">./nn_demo                  # MLP regression, ASCII function plot
+./vae_demo                 # deep residual VAE on MNIST
+./generate_digits_demo      # conditional DDPM, denoising visualised in-console
+./gaussian_rl_demo         # DQN solving Gaussian elimination
+./poker_rl_demo            # Deep CFR, heads-up limit Hold'em
+./nn_cpu_vs_gpu_bench      # the benchmark behind the tables above
+./test_runner              # test suite
+</code></pre>
+<h2 id="gotchas">Gotchas</h2>
+<p>Three things that fail <em>quietly</em>. The <a href="docs/USAGE.html">usage guide</a> covers each
+in full.</p>
+<ol>
+<li><strong><code>Loss::forward()</code> attaches the autograd node; <code>Loss::compute()</code> does not.</strong>
+   A loop built on <code>compute()</code> makes <code>backward()</code> a silent no-op — the model
+   trains on nothing while every log line looks normal. Use <code>forward()</code> or
+   <code>operator()</code>.</li>
+<li><strong>Metal shaders are embedded at build time</strong>, so the GPU path works from any
+   working directory. Previously they were loaded via CWD-relative paths and
+   silently fell back to CPU when run from elsewhere.</li>
+<li><strong><code>NN_ENABLE_METAL</code> defaults to 0 when undefined</strong>, so the library compiles as
+   a pure-C++ unit from the <code>.cpp</code> sources alone. See <em>Vendoring</em> below.</li>
+</ol>
+<h2 id="vendoring-into-another-project">Vendoring into another project</h2>
+<p>The Metal backend is optional and lives in a <code>.mm</code> translation unit, so a
+<code>.cpp</code>-only build links cleanly with no patching and no Metal frameworks:</p>
+<pre><code class="language-bash">clang++ -std=c++20 -O3 -mcpu=native -Iinclude \
+        $(find src -name '*.cpp' -not -name 'main.cpp') your_app.cpp
+</code></pre>
+<p><code>Device::metal()</code> still resolves in that configuration — it warns once and
+returns a CPU backend, reporting its name as <code>Metal(CPU fallback)</code> so the
+substitution is visible in logs rather than silent. With CMake, use
+<code>-DNN_ENABLE_METAL=OFF</code>.</p>
+<p>Some files move as pairs: <code>CPUBackend.cpp</code> ↔ <code>Core/ThreadPool.hpp</code>, and
+<code>Tensor/Storage.hpp</code> ↔ <code>Core/AlignedAllocator.hpp</code>.</p>
+<h2 id="requirements">Requirements</h2>
+<ul>
+<li>C++20 compiler (Apple Clang 21+)</li>
+<li>CMake ≥ 3.16</li>
+<li>macOS on Apple Silicon (NEON intrinsics are unconditional)</li>
+<li>Metal GPU path is optional; shaders compile at runtime, no offline toolchain needed</li>
+</ul>
+<h2 id="reproducibility">Reproducibility</h2>
+<p><code>-ffast-math</code> is <strong>deliberately not used</strong>. It would let the compiler reassociate
+floating-point arithmetic and change accumulation order in the GEMM kernels,
+breaking bit-reproducibility for consuming projects. Speed obtained by silently
+changing the meaning of the program is not a free win.</p>
+<p>The register-blocked kernels <em>did</em> change accumulation order versus the original
+scalar loops (partial sums per register tile, BLAS-style <code>beta=0</code> on the first
+k-block). Results remain IEEE-754 and were verified against a double-precision
+reference across 42 shape/sign combinations — worst relative error 1.6e-06
+against a 4.9e-04 bound — but they are not bit-identical to pre-optimisation
+output. Tests comparing against stored golden values need a tolerance.</p>
+<h2 id="documentation">Documentation</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><a href="docs/USAGE.html">docs/USAGE.html</a></strong></td>
+<td>How to use the library, end to end</td>
+</tr>
+<tr>
+<td><strong><a href="docs/OPTIMIZATION_NOTES.md">docs/OPTIMIZATION_NOTES.md</a></strong></td>
+<td>13 lessons on making it fast, with derivations and failures</td>
+</tr>
+<tr>
+<td><strong><a href="docs/ROADMAP.html">docs/ROADMAP.html</a></strong></td>
+<td>What's left, the techniques, and the maths</td>
+</tr>
+<tr>
+<td><strong><a href="benchmark_results.md">benchmark_results.md</a></strong></td>
+<td>Full benchmark methodology and corrections</td>
+</tr>
+<tr>
+<td><strong><a href="AGENTS.md">AGENTS.md</a></strong> · <strong><a href="TASKS.md">TASKS.md</a></strong></td>
+<td>Development log and task tracker</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="ai-usage-declaration">AI usage declaration</h2>
+<p>This project uses AI assistance for code generation. Prompts are documented in
+<code>prompts.md</code>.</p>
+<footer>Rendered view of <code>README.md</code> for <strong>NeuralNetwork (CS200-Cpp)</strong> ·
+self-contained, opens offline · <a href="./index.html">all rendered docs</a></footer>
+</main></body></html>

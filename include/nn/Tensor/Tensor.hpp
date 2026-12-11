@@ -22,6 +22,12 @@ class Tensor : public TensorBase<Tensor> {
     Tensor() = default;
     // Create a zero-filled tensor with the given shape
     explicit Tensor(std::vector<int> shape);
+
+    // Allocate WITHOUT zero-filling. Contents are indeterminate, so every
+    // element must be written before it is read. Use for outputs that a backend
+    // kernel fills completely; it saves a full pass over the buffer.
+    // See docs/OPTIMIZATION_NOTES.md, "Lesson 6".
+    static Tensor empty(std::vector<int> shape);
     // Create a tensor from existing data with the given shape
     Tensor(std::vector<float> data, std::vector<int> shape);
 

@@ -3,56 +3,87 @@ using namespace metal;
 
 // ── Matrix Multiplication Kernel (Row-Major) ──
 // Calculates: C[M x N] = A[M x K] * B[K x N]
-// This is a Compute Shader (Kernel) executed in parallel across a 2D grid of threads.
+//
+// REGISTER-TILED. The previous version assigned one thread per output element,
+// so every thread streamed a full row of A and column of B from device memory
+// and reused nothing: measured 104 GFLOPS, about 5% of this GPU's fp32 peak.
+//
+// This version applies the same idea that fixed the CPU kernel, one level down:
+//   * a threadgroup of 256 threads (16x16) cooperatively stages a 64x16 block of
+//     A and a 16x64 block of B into `threadgroup` memory (fast, shared),
+//   * each thread then computes a 4x4 sub-block of C held in REGISTERS,
+//     performing 16 fused multiply-adds per 8 threadgroup-memory reads.
+//
+// Tile size is a register-pressure trade-off, and bigger is NOT better: an 8x8
+// per-thread variant (64 accumulators) overflows the M1's per-thread register
+// file and spills to device memory, measuring 12x SLOWER than this 4x4 version.
+// A simdgroup_float8x8 variant was also tried and is a dead end on M1 -- that
+// GPU family has no fp32 matrix hardware, so the operation is emulated and lands
+// 4x behind plain tiling.
+//
+// See docs/OPTIMIZATION_NOTES.md, "Lesson 7".
 kernel void matmul(
-    // device: Memory space indicating this buffer resides in global GPU memory (readable and writable).
-    // const float*: Read-only input array.
-    // [[buffer(0)]]: Binds this parameter to buffer index 0 set by the host (CPU).
     device const float* A [[buffer(0)]],
-    
-    // [[buffer(1)]]: Binds the second input matrix to buffer index 1.
     device const float* B [[buffer(1)]],
-    
-    // device float*: Output array. Binds to buffer index 2.
     device float* C [[buffer(2)]],
-    
-    // constant: Memory space optimized for read-only values that are identical for all threads.
-    // [[buffer(3)]]: Binds the dimension parameters (M, K, N) to buffer index 3.
     constant uint3& dims [[buffer(3)]],
-    
-    // uint2: A 2-dimensional unsigned integer vector.
-    // [[thread_position_in_grid]]: Metal attribute that automatically gives the thread's unique
-    // global (x, y) coordinates inside the dispatched execution grid.
-    uint2 gid [[thread_position_in_grid]]
+
+    // Which 64x64 tile of C this threadgroup owns.
+    uint2 tgid [[threadgroup_position_in_grid]],
+    // This thread's flat index within the 256-thread threadgroup.
+    uint tidx [[thread_index_in_threadgroup]]
 ) {
-    // Unpack dimensions
-    uint M = dims.x; // Number of rows in matrix A and C
-    uint K = dims.y; // Number of columns in A, rows in B (dot product loop length)
-    uint N = dims.z; // Number of columns in matrix B and C
+    const uint M = dims.x, K = dims.y, N = dims.z;
+    const uint TM = 64, TN = 64, TK = 16, TT = 4;
 
-    // Map the thread's grid position to matrix indices:
-    // gid.y corresponds to the Row of C we are computing (0 to M-1)
-    // gid.x corresponds to the Column of C we are computing (0 to N-1)
-    uint row = gid.y;
-    uint col = gid.x;
+    // Staging buffers in threadgroup memory: 4 KB each.
+    threadgroup float As[TK * TM];   // stored [k][m] so each thread's 4 A values are contiguous
+    threadgroup float Bs[TK * TN];   // stored [k][n]
 
-    // Boundary check: since the grid size is dispatched in multiples of threadgroup size,
-    // some threads at the edges might fall outside the actual matrix dimensions.
-    if (row >= M || col >= N) {
-        return; // Guard clause: terminate thread safely if out of bounds
+    const uint tr = tidx >> 4;       // 0..15  -> this thread's row within the tile
+    const uint tc = tidx & 15;       // 0..15  -> this thread's column within the tile
+
+    // The 4x4 accumulator block. These stay in registers for the whole k loop,
+    // which is the entire point of the kernel.
+    float acc[TT][TT];
+    for (uint i = 0; i < TT; ++i)
+        for (uint j = 0; j < TT; ++j) acc[i][j] = 0.0f;
+
+    for (uint k0 = 0; k0 < K; k0 += TK) {
+        // Cooperative load. All 256 threads stride through the tile together, so
+        // consecutive threads read consecutive addresses (coalesced).
+        for (uint idx = tidx; idx < TM * TK; idx += 256) {
+            uint r = idx >> 4, k = idx & 15;
+            uint gr = tgid.y * TM + r, gk = k0 + k;
+            As[k * TM + r] = (gr < M && gk < K) ? A[gr * K + gk] : 0.0f;
+        }
+        for (uint idx = tidx; idx < TK * TN; idx += 256) {
+            uint k = idx >> 6, c = idx & 63;
+            uint gk = k0 + k, gc = tgid.x * TN + c;
+            Bs[k * TN + c] = (gk < K && gc < N) ? B[gk * N + gc] : 0.0f;
+        }
+        // Every thread must finish loading before any thread reads the tile.
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+
+        for (uint k = 0; k < TK; ++k) {
+            // 8 threadgroup reads...
+            float a[TT], b[TT];
+            for (uint i = 0; i < TT; ++i) a[i] = As[k * TM + tr * TT + i];
+            for (uint j = 0; j < TT; ++j) b[j] = Bs[k * TN + tc * TT + j];
+            // ...feeding 16 FMAs. This ratio is what the tiling buys.
+            for (uint i = 0; i < TT; ++i)
+                for (uint j = 0; j < TT; ++j) acc[i][j] = fma(a[i], b[j], acc[i][j]);
+        }
+        // Do not overwrite the tile while other threads are still reading it.
+        threadgroup_barrier(mem_flags::mem_threadgroup);
     }
 
-    // Compute the dot product of A[row, :] and B[:, col]
-    float sum = 0.0f;
-    for (uint k = 0; k < K; ++k) {
-        // Flat 1D index mapping for 2D row-major matrices:
-        // A[row, k] is at row * K + k
-        // B[k, col] is at k * N + col
-        sum += A[row * K + k] * B[k * N + col];
-    }
-    
-    // Store result in the output matrix C at [row, col]
-    C[row * N + col] = sum;
+    for (uint i = 0; i < TT; ++i)
+        for (uint j = 0; j < TT; ++j) {
+            uint gr = tgid.y * TM + tr * TT + i;
+            uint gc = tgid.x * TN + tc * TT + j;
+            if (gr < M && gc < N) C[gr * N + gc] = acc[i][j];
+        }
 }
 
 // ── Transposed A Matrix Multiplication Kernel ──

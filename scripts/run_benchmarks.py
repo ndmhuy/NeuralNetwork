@@ -122,8 +122,15 @@ def main():
     
     report_md = generate_report(cpp_data, py_data)
     
-    # Save the report
-    report_path = "benchmark_results.md"
+    # Save the report.
+    # NOTE: this writes benchmark_tables.md, NOT benchmark_results.md.
+    # benchmark_results.md is a curated report: it carries the methodology
+    # notes, the corrections history (including the retraction of a false
+    # "faster than MPS" claim caused by a warmup bug) and the architectural
+    # analysis, none of which can be regenerated from timings. Overwriting it
+    # from this script silently destroyed that. Regenerate the raw tables here
+    # and fold the numbers into the curated report by hand.
+    report_path = "benchmark_tables.md"
     with open(report_path, "w") as f:
         f.write(report_md)
         

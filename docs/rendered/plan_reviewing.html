@@ -1,0 +1,394 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>plan reviewing — NeuralNetwork (CS200-Cpp)</title>
+<style>
+:root{--bg:#fcfcfd;--surface:#fff;--line:#e4e4e9;--tx:#18181b;--mut:#52525b;--dim:#8b8b94;
+ --accent:#2563eb;--accent-soft:#eff4ff;--ok:#15803d;--warn:#b45309;--code:#f4f4f6;
+ --ui:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
+ --mono:ui-monospace,'SF Mono',Menlo,monospace}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1013;--surface:#17181c;
+ --line:#2a2c33;--tx:#ececef;--mut:#a1a1aa;--dim:#71717a;--accent:#7ba2ff;--accent-soft:#1a2036;
+ --ok:#4ade80;--warn:#fbbf24;--code:#1d1f24}}
+:root[data-theme="dark"]{--bg:#0f1013;--surface:#17181c;--line:#2a2c33;--tx:#ececef;--mut:#a1a1aa;
+ --dim:#71717a;--accent:#7ba2ff;--accent-soft:#1a2036;--ok:#4ade80;--warn:#fbbf24;--code:#1d1f24}
+*{box-sizing:border-box}
+html{background:var(--bg);scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:var(--ui);font-size:15.5px;
+ line-height:1.68;padding:38px 20px 80px}
+main{max-width:78ch;margin:0 auto}
+.banner{background:var(--accent-soft);border:1px solid var(--line);border-left:3px solid var(--accent);
+ border-radius:0 9px 9px 0;padding:11px 15px;margin:0 0 26px;font-size:13px;color:var(--mut)}
+.banner b{color:var(--accent)}
+.banner code{background:transparent;border:none;padding:0;color:var(--tx)}
+.stamp{font-family:var(--mono);font-size:11.5px;color:var(--dim);margin-top:5px}
+h1{font-size:clamp(25px,4.5vw,34px);line-height:1.15;letter-spacing:-.021em;margin:0 0 14px;
+ text-wrap:balance}
+h2{font-size:21px;margin:38px 0 10px;letter-spacing:-.012em;padding-bottom:6px;
+ border-bottom:1px solid var(--line)}
+h3{font-size:17.5px;margin:26px 0 7px}
+h4,h5,h6{font-size:15px;margin:20px 0 6px;color:var(--mut);text-transform:none}
+p,li{color:var(--mut)}
+strong{color:var(--tx);font-weight:600}
+a{color:var(--accent);text-decoration:none;border-bottom:1px solid transparent}
+a:hover,a:focus-visible{border-bottom-color:currentColor}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:3px}
+code{font-family:var(--mono);font-size:.87em;background:var(--code);padding:1.5px 5px;
+ border-radius:4px;border:1px solid var(--line)}
+pre{background:var(--code);border:1px solid var(--line);border-radius:9px;padding:13px 15px;
+ overflow-x:auto;margin:14px 0}
+pre code{background:none;border:none;padding:0;font-size:13px;line-height:1.58}
+blockquote{margin:14px 0;padding:10px 16px;border-left:2px solid var(--warn);background:var(--surface);
+ border-radius:0 7px 7px 0;color:var(--mut)}
+blockquote p:first-child{margin-top:0}blockquote p:last-child{margin-bottom:0}
+table{border-collapse:collapse;width:100%;font-size:13.5px;margin:0}
+.tbl{overflow-x:auto;border:1px solid var(--line);border-radius:9px;margin:15px 0}
+th,td{text-align:left;padding:8px 13px;border-bottom:1px solid var(--line)}
+th{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--dim);font-weight:650;
+ background:var(--code)}
+td{color:var(--mut);font-variant-numeric:tabular-nums}
+tr:last-child td{border-bottom:none}
+hr{border:none;border-top:1px solid var(--line);margin:30px 0}
+ul,ol{padding-left:24px}
+li{margin:5px 0}
+/* GFM task lists: python-markdown emits literal [ ] / [x], swapped for real boxes below */
+li.task{list-style:none;margin-left:-22px;padding-left:26px;position:relative}
+li.task::before{position:absolute;left:0;top:0;font-family:var(--mono);font-size:13px}
+li.done::before{content:"\2611";color:var(--ok)}
+li.todo::before{content:"\2610";color:var(--dim)}
+li.done{color:var(--dim)}
+img{max-width:100%;height:auto}
+footer{max-width:78ch;margin:52px auto 0;padding-top:16px;border-top:1px solid var(--line);
+ font-size:12.5px;color:var(--dim)}
+.idx{list-style:none;padding:0}
+.idx li{margin:9px 0;padding:12px 15px;background:var(--surface);border:1px solid var(--line);
+ border-radius:9px}
+.idx a{font-size:16px;font-weight:600}
+.idx .meta{font-family:var(--mono);font-size:11.5px;color:var(--dim);margin-top:3px}
+@media print{body{padding:0;font-size:10.5pt}.banner{border-left-width:2px}
+ h2,h3{page-break-after:avoid}pre,.tbl,blockquote{page-break-inside:avoid}}
+</style></head><body><main>
+<div class="banner">
+<b>Generated view — do not edit.</b> This is a rendered copy of <code>plan_reviewing.md</code>;
+edit the markdown and re-run <code>render_docs.py</code>. Gitignored by design (g-rule-14 class A).
+<div class="stamp">source plan_reviewing.md · modified 2026-07-02 06:12 UTC · rendered 2026-08-21 11:41 UTC · commit 88fb169</div>
+</div>
+<h1 id="fused-autograd-via-expression-templates-full-evaluation-plan">Fused Autograd via Expression Templates — Full Evaluation &amp; Plan</h1>
+<h2 id="executive-summary">Executive Summary</h2>
+<p>After reviewing every file in the autograd and tensor system, I identified <strong>5 areas of change</strong>, ordered by priority. Area 1 is a <strong>critical correctness bug</strong> that must be fixed before any optimization work. Areas 2–5 implement your fused backward proposal.</p>
+<hr />
+<h2 id="area-1-critical-bug-autogradmeta-shared-identity-must-fix-first">Area 1: Critical Bug — <code>AutogradMeta</code> Shared Identity (MUST FIX FIRST)</h2>
+<blockquote>
+<p>[!CAUTION]
+<strong><code>Tensor::backward()</code> is currently silently broken for leaf tensors.</strong>
+The gradients computed during backward never reach the original weight tensors. This must be fixed before any autograd optimization.</p>
+</blockquote>
+<h3 id="the-problem">The Problem</h3>
+<p>When <code>AddBackward</code> stores its inputs:</p>
+<pre><code class="language-cpp">AddBackward::AddBackward(const Tensor&amp; lhs, const Tensor&amp; rhs) : lhs_(lhs), rhs_(rhs) {}
+</code></pre>
+<p>It copies <code>lhs</code> into <code>lhs_</code>. Because <code>grad_</code> is a <code>std::shared_ptr&lt;Tensor&gt;</code> that starts as <code>nullptr</code> on leaf tensors (weights), the copy gets its own <code>nullptr</code>. When <code>backward()</code> later calls:</p>
+<pre><code class="language-cpp">input.setGrad(std::make_shared&lt;Tensor&gt;(input_grads[i]));  // line 313
+</code></pre>
+<p>It sets <code>grad_</code> on the <strong>copy inside GradFn</strong>, not on the original weight tensor. The optimizer, which holds a raw pointer to the original weight tensor, sees <code>grad_ = nullptr</code> forever.</p>
+<h3 id="the-fix-autogradmeta-struct">The Fix: <code>AutogradMeta</code> struct</h3>
+<p>Extract <code>requiresGrad_</code>, <code>grad_</code>, and <code>gradFn_</code> into a shared struct:</p>
+<pre><code class="language-cpp">struct AutogradMeta {
+    bool requiresGrad{false};
+    std::shared_ptr&lt;Tensor&gt; grad;
+    std::shared_ptr&lt;GradFn&gt; gradFn;
+};
+</code></pre>
+<p>Store it as <code>std::shared_ptr&lt;AutogradMeta&gt; meta_</code> inside <code>Tensor</code>. Now when a <code>Tensor</code> is copied (into a <code>GradFn</code> node or anywhere), all copies share the <strong>same</strong> <code>AutogradMeta</code>. Setting <code>grad</code> on any copy updates all of them.</p>
+<p>This is exactly how PyTorch's <code>TensorImpl</code> works — autograd metadata is shared across all aliases of a tensor.</p>
+<h3 id="performance-impact">Performance Impact</h3>
+<ul>
+<li><strong>Cost</strong>: One extra <code>shared_ptr</code> indirection per autograd access (~1 cache miss, ~5ns).</li>
+<li><strong>Benefit</strong>: Correctness. Without this, <code>backward()</code> produces no usable gradients.</li>
+<li><strong>Verdict</strong>: <strong>Mandatory</strong>. No performance optimization matters if gradients are lost.</li>
+</ul>
+<hr />
+<h2 id="area-2-performance-analysis-of-current-eager-dispatch">Area 2: Performance Analysis of Current Eager Dispatch</h2>
+<h3 id="current-flow-for-t-a-b-c-requiresgradtrue">Current Flow for <code>T = A + B + C</code> (requiresGrad=true)</h3>
+<pre><code>Step 1: tmp = A + B
+  → Backend::add(A, B, tmp)       // NEON loop #1: read A, read B, write tmp
+  → new AddBackward(A, B)         // heap alloc #1
+  → tmp.gradFn_ = AddBackward
+
+Step 2: T = tmp + C
+  → Backend::add(tmp, C, T)       // NEON loop #2: read tmp, read C, write T
+  → new AddBackward(tmp, C)       // heap alloc #2
+  → T.gradFn_ = AddBackward
+</code></pre>
+<p><strong>Overhead per chained operation:</strong>
+| Cost Source | Per Operation | For <code>A + B + C</code> |
+|---|---|---|
+| NEON loop (read+write) | 1 pass over N floats | 2 passes |
+| Temporary <code>Tensor</code> allocation | <code>Storage</code> + aligned alloc | 1 temporary (<code>tmp</code>) |
+| <code>GradFn</code> heap allocation | <code>make_shared</code> (~40 bytes) | 2 nodes |
+| <code>node_gradients</code> hash map lookup | O(1) amortized | 2 lookups during backward |</p>
+<p>For a tensor of size 262144 (512×512):
+- Each NEON pass: ~0.1ms (memory-bandwidth bound at ~40 GB/s on M1)
+- Each <code>make_shared</code>: ~50ns
+- <strong>Total forward</strong>: ~0.25ms (dominated by 2 memory passes)
+- <strong>Total backward</strong>: ~0.35ms (2 more passes for gradient propagation + hash map overhead)</p>
+<h3 id="ideal-fused-flow-for-t-a-b-c">Ideal Fused Flow for <code>T = A + B + C</code></h3>
+<pre><code>Step 1: expr = AddExpr&lt;AddExpr&lt;Tensor, Tensor&gt;, Tensor&gt;  // zero-cost, compile-time
+Step 2: T = expr  // NEON loop: read A, read B, read C, write T — ONE pass
+  → new ExprBackward&lt;AddExpr&lt;AddExpr&lt;Tensor,Tensor&gt;,Tensor&gt;&gt;(expr)  // heap alloc #1
+</code></pre>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Cost Source</th>
+<th>Fused</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>NEON loop</td>
+<td><strong>1 pass</strong> (vs 2)</td>
+</tr>
+<tr>
+<td>Temporary allocation</td>
+<td><strong>0</strong> (vs 1)</td>
+</tr>
+<tr>
+<td><code>GradFn</code> nodes</td>
+<td><strong>1</strong> (vs 2)</td>
+</tr>
+<tr>
+<td>Backward passes</td>
+<td><strong>1 fused pass</strong> (vs 2 separate)</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Expected speedup for element-wise chains</strong>: <strong>~1.8–2×</strong> for 3-operand chains, scaling linearly with chain length. For <code>A + B + C + D + E</code>, the current system does 4 passes; fused does 1 → <strong>~4× speedup</strong>.</p>
+<hr />
+<h2 id="area-3-fused-forward-backward-via-propagate_grad">Area 3: Fused Forward + Backward via <code>propagate_grad</code></h2>
+<h3 id="design">Design</h3>
+<p>Add two methods to every expression node:</p>
+<pre><code class="language-cpp">// Scalar fallback
+void propagate_grad(size_t i, float grad) const;
+
+// NEON: propagate 4 gradients simultaneously
+void propagate_grad_neon(size_t i, float32x4_t grad) const;
+</code></pre>
+<h3 id="chain-rule-implementation-per-node">Chain Rule Implementation per Node</h3>
+<h4 id="addexprpropagate_grad"><code>AddExpr::propagate_grad</code></h4>
+<pre><code>d(a+b)/da = 1,  d(a+b)/db = 1
+→ lhs_.propagate_grad(i, grad);
+→ rhs_.propagate_grad(i, grad);
+</code></pre>
+<p>No arithmetic — just fan-out. Zero NEON instructions added.</p>
+<h4 id="subexprpropagate_grad"><code>SubExpr::propagate_grad</code></h4>
+<pre><code>d(a-b)/da = 1,  d(a-b)/db = -1
+→ lhs_.propagate_grad(i, grad);
+→ rhs_.propagate_grad(i, vnegq_f32(grad));
+</code></pre>
+<p>One NEON negate instruction.</p>
+<h4 id="mulexprpropagate_grad"><code>MulExpr::propagate_grad</code></h4>
+<pre><code>d(a*b)/da = b,  d(a*b)/db = a
+→ lhs_.propagate_grad(i, vmulq_f32(grad, rhs_.eval_neon(i)));
+→ rhs_.propagate_grad(i, vmulq_f32(grad, lhs_.eval_neon(i)));
+</code></pre>
+<p>Two NEON multiplies. Note: <code>eval_neon</code> re-reads operand data, which is already in L1 cache from the forward pass.</p>
+<h4 id="divexprpropagate_grad"><code>DivExpr::propagate_grad</code></h4>
+<pre><code>d(a/b)/da = 1/b,  d(a/b)/db = -a/b²
+→ lhs_.propagate_grad(i, vdivq_f32(grad, rhs_.eval_neon(i)));
+→ rhs_.propagate_grad(i, vnegq_f32(vdivq_f32(vmulq_f32(grad, lhs_.eval_neon(i)),
+                                               vmulq_f32(rhs_.eval_neon(i), rhs_.eval_neon(i)))));
+</code></pre>
+<h4 id="scalarmulexprpropagate_grad"><code>ScalarMulExpr::propagate_grad</code></h4>
+<pre><code>d(a*s)/da = s
+→ lhs_.propagate_grad(i, vmulq_f32(grad, vdupq_n_f32(scalar_)));
+</code></pre>
+<h4 id="scalaraddexprpropagate_grad"><code>ScalarAddExpr::propagate_grad</code></h4>
+<pre><code>d(a+s)/da = 1
+→ lhs_.propagate_grad(i, grad);
+</code></pre>
+<h4 id="tensorpropagate_grad-leaf-node-the-sink"><code>Tensor::propagate_grad</code> (Leaf Node — The Sink)</h4>
+<pre><code class="language-cpp">void propagate_grad_neon(size_t i, float32x4_t grad) const {
+    float* g = meta_-&gt;grad-&gt;rawData();  // uses AutogradMeta
+    float32x4_t existing = vld1q_f32(&amp;g[i]);
+    vst1q_f32(&amp;g[i], vaddq_f32(existing, grad));
+}
+</code></pre>
+<p>This is the only node that touches memory. All intermediate nodes operate purely in NEON registers.</p>
+<h3 id="performance-fused-backward-for-t-a-b-c">Performance: Fused Backward for <code>T = A * B + C</code></h3>
+<p><strong>Current (3 separate operations):</strong></p>
+<pre><code>AddBackward::backward(gradOutput):
+    return {gradOutput, gradOutput};           // 1 copy (or 2 shared views)
+MulBackward::backward(gradOutput):
+    return {gradOutput * B, gradOutput * A};   // 2 NEON passes + 2 temporary tensor allocations.
+</code></pre>
+<p>Total: ~3 NEON passes + 2 temporary tensor allocations.</p>
+<p><strong>Fused:</strong></p>
+<pre><code>propagate_grad_neon(i, go):
+  AddExpr: fan-out go to both children
+    MulExpr: lhs_.propagate_grad(i, vmulq_f32(go, B[i]))  → writes to A.grad
+             rhs_.propagate_grad(i, vmulq_f32(go, A[i]))  → writes to B.grad
+    Tensor(C): writes go to C.grad
+</code></pre>
+<p>Total: <strong>1 NEON pass</strong>, <strong>0 temporary allocations</strong>. All gradient writes go directly to leaf <code>.grad</code> storage.</p>
+<hr />
+<h2 id="area-4-exprbackward-templated-gradfn-bridge">Area 4: <code>ExprBackward</code> — Templated GradFn Bridge</h2>
+<blockquote>
+<p>[!IMPORTANT]
+Expression templates are compile-time constructs. <code>GradFn</code> is a runtime virtual hierarchy. <code>ExprBackward</code> bridges the two worlds by type-erasing the expression tree into a <code>GradFn</code> node.</p>
+</blockquote>
+<pre><code class="language-cpp">template &lt;TensorExpression Expr&gt;
+class ExprBackward : public GradFn {
+public:
+    ExprBackward(const Expr&amp; expr, std::vector&lt;Tensor*&gt; leaves)
+        : expr_(/* stored copy */), leaves_(std::move(leaves)) {}
+
+    std::string name() const override { return &quot;ExprBackward&quot;; }
+
+    std::vector&lt;Tensor&gt; backward(const Tensor&amp; gradOutput) override {
+        // Zero all leaf grads first
+        for (Tensor* leaf : leaves_) {
+            if (!leaf-&gt;grad()) leaf-&gt;setGrad(std::make_shared&lt;Tensor&gt;(leaf-&gt;shape()));
+            leaf-&gt;grad()-&gt;fill(0.0f);
+        }
+
+        // Single fused pass
+        float* go = gradOutput.rawData();
+        int n = gradOutput.size();
+        for (int i = 0; i + 3 &lt; n; i += 4) {
+            float32x4_t g = vld1q_f32(&amp;go[i]);
+            expr_.propagate_grad_neon(i, g);
+        }
+        // scalar tail...
+
+        // Collect results
+        std::vector&lt;Tensor&gt; results;
+        for (Tensor* leaf : leaves_) {
+            results.push_back(*leaf-&gt;grad());
+        }
+        return results;
+    }
+
+    std::vector&lt;Tensor&gt; inputs() const override {
+        std::vector&lt;Tensor&gt; result;
+        for (Tensor* leaf : leaves_) result.push_back(*leaf);
+        return result;
+    }
+
+private:
+    Expr expr_;                    // The expression tree (stored by value — refs dangle)
+    std::vector&lt;Tensor*&gt; leaves_;  // Pointers to leaf tensors
+};
+</code></pre>
+<blockquote>
+<p>[!WARNING]
+<strong>Lifetime issue</strong>: Expression nodes store <code>const LHS&amp;</code> and <code>const RHS&amp;</code>. If we store the expression inside <code>ExprBackward</code>, the references will dangle after the statement ends. We need to either:
+1. Change expression nodes to store by value (increases expression object size but safe), OR
+2. Store the expression by value AND the leaf tensors by shared_ptr in <code>ExprBackward</code>, reconstructing references.</p>
+<p><strong>Recommendation</strong>: Option 1 (store by value). The expression nodes are tiny (2 pointers each → 2 values each = a few hundred bytes for deep trees). This is negligible compared to the tensor data.</p>
+</blockquote>
+<hr />
+<h2 id="area-5-scope-limitations">Area 5: Scope &amp; Limitations</h2>
+<h3 id="what-can-be-fused-element-wise-ops">What CAN be fused (element-wise ops)</h3>
+<ul>
+<li><code>+</code>, <code>-</code>, <code>*</code>, <code>/</code>, scalar multiply, scalar add</li>
+<li>Any chain of these: <code>A * B + C - D * 2.0f</code></li>
+<li>Backward pass for all of the above</li>
+</ul>
+<h3 id="what-cannot-be-fused">What CANNOT be fused</h3>
+<ul>
+<li><strong><code>matmul</code></strong>: Not element-wise. Uses tiled NEON with completely different memory access patterns. Must remain as eager <code>MatMulBackward</code>.</li>
+<li><strong>Activations</strong> (<code>relu</code>, <code>sigmoid</code>, <code>tanh</code>, <code>softmax</code>): These go through <code>Backend</code> methods with specialized NEON implementations (e.g., <code>vcgtq_f32</code> mask for ReLU backward). They must remain as eager <code>ActivationOps</code>.</li>
+<li><strong>Loss functions</strong>: Reductions (sum, mean) break the element-wise model.</li>
+</ul>
+<h3 id="the-eagerlazy-boundary">The Eager/Lazy Boundary</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>User writes</th>
+<th>Dispatch path</th>
+<th>Graph nodes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Tensor T = A + B;</code></td>
+<td>Eager (both are <code>Tensor</code>)</td>
+<td>1 <code>AddBackward</code></td>
+</tr>
+<tr>
+<td><code>Tensor T = A + B + C;</code></td>
+<td>Eager (A+B → tmp, tmp+C → T)</td>
+<td>2 <code>AddBackward</code></td>
+</tr>
+<tr>
+<td><code>auto expr = A.lazy() + B.lazy() + C.lazy(); Tensor T = expr;</code></td>
+<td>Fused template</td>
+<td>1 <code>ExprBackward</code></td>
+</tr>
+<tr>
+<td><code>Tensor T = matmul(A, B) + C;</code></td>
+<td>matmul=eager, +C=eager</td>
+<td>1 <code>MatMulBackward</code> + 1 <code>AddBackward</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>To get the full benefit of fusion, the user must explicitly opt into lazy mode with <code>.lazy()</code> (or <code>.expr()</code>). This is analogous to PyTorch's <code>torch.compile()</code> — explicit opt-in for fusion.</p>
+<hr />
+<h2 id="proposed-changes-file-by-file">Proposed Changes (File-by-File)</h2>
+<h3 id="phase-a-fix-autogradmeta-correctness">Phase A: Fix AutogradMeta (Correctness)</h3>
+<h4 id="new-includennautogradautogradmetahpp">[NEW] <code>include/nn/Autograd/AutogradMeta.hpp</code></h4>
+<ul>
+<li>Define <code>struct AutogradMeta { bool requiresGrad; shared_ptr&lt;Tensor&gt; grad; shared_ptr&lt;GradFn&gt; gradFn; }</code>.</li>
+</ul>
+<h4 id="modify-tensorhpp">[MODIFY] <a href="file:///Users/huynguyen/Documents/CS200-Cpp/include/nn/Tensor/Tensor.hpp">Tensor.hpp</a></h4>
+<ul>
+<li>Replace <code>requiresGrad_</code>, <code>grad_</code>, <code>gradFn_</code> with <code>std::shared_ptr&lt;AutogradMeta&gt; meta_</code>.</li>
+<li>Update all accessors (<code>requiresGrad()</code>, <code>grad()</code>, <code>gradFn()</code>, setters).</li>
+<li>Add <code>void initMeta()</code> helper to lazily create meta on first autograd use.</li>
+</ul>
+<h4 id="modify-tensorcpp">[MODIFY] <a href="file:///Users/huynguyen/Documents/CS200-Cpp/src/Tensor/Tensor.cpp">Tensor.cpp</a></h4>
+<ul>
+<li>Copy constructor: share <code>meta_</code> pointer (not deep copy).</li>
+<li><code>backward()</code>: Remove <code>node_gradients</code> hash map. Use <code>meta_-&gt;grad</code> directly since all copies now share the same meta.</li>
+<li>Eager operators: unchanged interface, but internally use <code>meta_</code>.</li>
+</ul>
+<hr />
+<h3 id="phase-b-fused-expression-backward-performance">Phase B: Fused Expression Backward (Performance)</h3>
+<h4 id="modify-expressionhpp">[MODIFY] <a href="file:///Users/huynguyen/Documents/CS200-Cpp/include/nn/Tensor/Expression.hpp">Expression.hpp</a></h4>
+<ul>
+<li>Add <code>propagate_grad(size_t i, float grad)</code> and <code>propagate_grad_neon(size_t i, float32x4_t grad)</code> to:</li>
+<li><code>AddExpr</code>, <code>SubExpr</code>, <code>MulExpr</code>, <code>DivExpr</code>, <code>ScalarMulExpr</code>, <code>ScalarAddExpr</code></li>
+<li>Change expression nodes to store operands <strong>by value</strong> (not by reference) for safe lifetime in <code>ExprBackward</code>.</li>
+<li>Add a parallel set of "owning" expression types (e.g., <code>OwnedAddExpr</code>) or a template parameter controlling ownership.</li>
+</ul>
+<h4 id="modify-tensorhpp_1">[MODIFY] <a href="file:///Users/huynguyen/Documents/CS200-Cpp/include/nn/Tensor/Tensor.hpp">Tensor.hpp</a></h4>
+<ul>
+<li>Add <code>propagate_grad(size_t i, float grad)</code> and <code>propagate_grad_neon(size_t i, float32x4_t grad)</code> to <code>Tensor</code>.</li>
+<li>Add <code>Tensor lazy() const</code> — returns a lightweight wrapper that forces template operator dispatch.</li>
+</ul>
+<h4 id="new-includennautogradexprbackwardhpp">[NEW] <code>include/nn/Autograd/ExprBackward.hpp</code></h4>
+<ul>
+<li>Template class <code>ExprBackward&lt;Expr&gt; : public GradFn</code>.</li>
+<li>Single fused backward loop with <code>propagate_grad_neon</code>.</li>
+</ul>
+<h4 id="modify-tensorcpp_1">[MODIFY] <a href="file:///Users/huynguyen/Documents/CS200-Cpp/src/Tensor/Tensor.cpp">Tensor.cpp</a></h4>
+<ul>
+<li><code>Tensor(const Expr&amp; expr)</code> constructor: if any leaf in the expression tree has <code>requiresGrad</code>, attach <code>ExprBackward&lt;Expr&gt;</code>.</li>
+</ul>
+<hr />
+<h2 id="verification-plan">Verification Plan</h2>
+<h3 id="phase-a-verification">Phase A Verification</h3>
+<ol>
+<li><strong>Unit test</strong>: Create two tensors <code>W</code> (requiresGrad=true) and <code>X</code>. Compute <code>Y = W + X</code>. Call <code>Y.backward()</code>. Assert <code>W.grad()</code> is not nullptr and contains <code>[1, 1, 1, ...]</code>.</li>
+<li><strong>Identity test</strong>: Copy <code>W</code> into <code>GradFn</code> node, set grad on the copy, verify original <code>W.grad()</code> reflects the change.</li>
+</ol>
+<h3 id="phase-b-verification">Phase B Verification</h3>
+<ol>
+<li><strong>Gradient correctness</strong>: For <code>T = A.lazy() * B.lazy() + C.lazy()</code>, compare <code>A.grad</code>, <code>B.grad</code>, <code>C.grad</code> against numerical gradient check (ε=1e-4).</li>
+<li><strong>Performance benchmark</strong>: Time <code>A + B + C + D + E</code> for size=1M, comparing eager (5 passes) vs fused (1 pass). Expect ~4–5× speedup.</li>
+<li><strong>Build test</strong>: <code>cmake .. &amp;&amp; make -j8</code> clean compilation.</li>
+</ol>
+<footer>Rendered view of <code>plan_reviewing.md</code> for <strong>NeuralNetwork (CS200-Cpp)</strong> ·
+self-contained, opens offline · <a href="./index.html">all rendered docs</a></footer>
+</main></body></html>

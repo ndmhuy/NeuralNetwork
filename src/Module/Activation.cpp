@@ -8,8 +8,8 @@
 
 namespace nn {
 
-Activation::Activation(ActivationType type)
-    : type_(type), lastInput_({1}), lastOutput_({1}) {}
+Activation::Activation(ActivationType type, float alpha)
+    : type_(type), lastInput_({1}), lastOutput_({1}), alpha_(alpha) {}
 
 // ── Factory Methods ──
 
@@ -29,6 +29,18 @@ std::unique_ptr<Activation> Activation::Softmax() {
     return std::unique_ptr<Activation>(new Activation(ActivationType::Softmax));
 }
 
+std::unique_ptr<Activation> Activation::LeakyReLU(float alpha) {
+    return std::unique_ptr<Activation>(new Activation(ActivationType::LeakyReLU, alpha));
+}
+
+std::unique_ptr<Activation> Activation::GELU() {
+    return std::unique_ptr<Activation>(new Activation(ActivationType::GELU));
+}
+
+std::unique_ptr<Activation> Activation::SiLU() {
+    return std::unique_ptr<Activation>(new Activation(ActivationType::SiLU));
+}
+
 // ── Forward pass ──
 // Applies the activation function and attaches a ModuleBackward node
 // to the output tensor for autograd graph construction.
@@ -37,7 +49,8 @@ Tensor Activation::forward(const Tensor& input) {
     if (GradMode::is_enabled()) {
         lastInput_ = input.clone();
     }
-    Tensor output(input.shape());
+    // Every branch below writes all of `output`, so skip the zero-fill.
+    Tensor output = Tensor::empty(input.shape());
     
     std::span<const float> in_span(input.rawData(), input.size());
     std::span<float> out_span(output.rawData(), output.size());
@@ -58,6 +71,15 @@ Tensor Activation::forward(const Tensor& input) {
                 lastOutput_ = output.clone();
             }
             break;
+        case ActivationType::LeakyReLU:
+            Device::activeBackend()->leakyRelu(in_span, out_span, alpha_);
+            break;
+        case ActivationType::GELU:
+            Device::activeBackend()->gelu(in_span, out_span);
+            break;
+        case ActivationType::SiLU:
+            Device::activeBackend()->silu(in_span, out_span);
+            break;
     }
 
     // Attach autograd node: capture this->backward() into the graph
@@ -77,13 +99,8 @@ Tensor Activation::forward(const Tensor& input) {
 // Called by the autograd engine via ModuleBackward, NOT directly.
 
 Tensor Activation::backward(const Tensor& gradOutput) {
-    // TODO: Implement backward pass manually.
-    // The logic should compute the element-wise product of gradOutput
-    // with the derivative of the activation function evaluated at lastInput_.
-    //
-    // Reference implementation (uncomment and adapt):
-    //
-    Tensor gradInput(gradOutput.shape());
+    // Every branch below writes all of `gradInput`, so skip the zero-fill.
+    Tensor gradInput = Tensor::empty(gradOutput.shape());
     
     std::span<const float> in_span(lastInput_.rawData(), lastInput_.size());
     std::span<const float> go_span(gradOutput.rawData(), gradOutput.size());
@@ -105,6 +122,15 @@ Tensor Activation::backward(const Tensor& gradOutput) {
             Device::activeBackend()->softmaxBackward(out_span, go_span, gi_span, gradOutput.shape().back());
             break;
         }
+        case ActivationType::LeakyReLU:
+            Device::activeBackend()->leakyReluBackward(in_span, go_span, gi_span, alpha_);
+            break;
+        case ActivationType::GELU:
+            Device::activeBackend()->geluBackward(in_span, go_span, gi_span);
+            break;
+        case ActivationType::SiLU:
+            Device::activeBackend()->siluBackward(in_span, go_span, gi_span);
+            break;
     }
     return gradInput;
 }

@@ -1,0 +1,5 @@
+# Project Agent Rules
+
+**All agent rules for this repository live in [AGENTS.md](AGENTS.md). Read that file before doing anything else.**
+
+This file exists only so tools that look for a different filename still find the rules. It is a pointer, not a second source of truth — never add rules here, and never let this file and `AGENTS.md` disagree.

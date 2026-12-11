@@ -1,141 +1,252 @@
-# CS200 — C++ Deep Learning Library (from scratch)
+<h1 align="center">nn — a C++20 deep learning library, from scratch</h1>
 
-A high-performance, from-scratch C++20 Deep Learning library imitating PyTorch, ported and expanded from a prior [C# NeuralNetwork project](https://github.com/huynguyen/Perceptron).
+<p align="center">
+  <em>Tensors, autograd, NEON SIMD kernels and Metal GPU compute — no BLAS, no dependencies.</em>
+</p>
 
-## Current Status: Phase 3, 3.5, 4, 9, 10, VAE & Diffusion Complete ✅
+<p align="center">
+  <img alt="C++20" src="https://img.shields.io/badge/C%2B%2B-20-blue.svg">
+  <img alt="platform" src="https://img.shields.io/badge/platform-macOS%20ARM64-lightgrey.svg">
+  <img alt="build" src="https://img.shields.io/badge/build-CMake%20%E2%89%A5%203.16-brightgreen.svg">
+  <img alt="deps" src="https://img.shields.io/badge/dependencies-none-success.svg">
+  <img alt="tests" src="https://img.shields.io/badge/tests-passing-brightgreen.svg">
+</p>
 
-The library compiles and fully supports:
-- **Phase 1**: Core C++ MLP training.
-- **Phase 2**: ARM NEON SIMD optimizations, tiled cache-aligned matrix multiplication, custom thread pool, and fused expression templates (.lazy() math templates).
-- **Phase 3 & 3.5**: Autograd engine with dynamic computational graph, custom leaf module backprop routing (Pytorch-style pure module architecture), Loss layers, Adam optimizer, checkpoints, callbacks, and iterators.
-- **Phase 4**: Apple Metal GPU acceleration for zero-copy unified memory matrix math.
-- **Phase 9**: Reinforcement Learning DQN agent solving matrix Gaussian elimination.
-- **Phase 10**: Poker Deep CFR agent trained via self-play for Heads-Up Limit Texas Hold'em.
-- **VAE Support**: Deep Variational Autoencoder on MNIST with BatchNorm, Dropout, Residual Blocks, print loggers, early stopping, and interactive CLI.
-- **Conditional Diffusion (DDPM) Support**: Denoising Diffusion Probabilistic Model on MNIST with linear beta schedule, sinusoidal time embeddings, class embeddings, interactive training loop, step-by-step console denoising visualization, and custom digit sequence generation stitched into PNG.
-- **ResNet Support**: Dynamic branch addition, autograd skip connection routing, and Residual Blocks.
+---
 
-## Features (Implemented)
+A PyTorch-shaped deep learning library written from first principles in C++20:
+its own tensor type with zero-copy views, a dynamic-graph autograd engine,
+hand-written ARM NEON kernels, and custom Metal compute shaders. Nothing is
+delegated to BLAS or MPS — every kernel here is in this repository.
 
-- **Tensor System**: N-dimensional tensors with shared storage (Flyweight), zero-copy views, reshape/view (PyTorch semantics), contiguous(), clone(), lazy expression templates
-- **Compute Backend**: Abstract Backend → CPUBackend (NEON SIMD, ThreadPool parallelFor) & MetalBackend (GPU matrix math)
-- **Neural Network Layers**: Linear (Xavier init), Activation (ReLU, Sigmoid, Tanh, LeakyReLU, Softmax), Dropout, BatchNorm, ResidualBlock (identity and projection skip connections)
-- **Model**: Sequential (Chain of Responsibility with unique_ptr<Module>)
-- **Optimizer**: SGD with optional momentum, zeroGrad
-- **Loss Functions**: Loss (abstract) → MSELoss, CrossEntropyLoss
-- **Autograd Engine**: Computational graph with reverse topological sort and ExprBackward fused SIMD gradients
-- **Memory**: 128-byte cache-line aligned allocator for M1
-- **Device Support**: Device selector abstraction (CPU vs GPU Metal selector)
+It trains real models. Included demos cover an MLP, a deep residual VAE on MNIST,
+a conditional DDPM diffusion model, a DQN agent, and a Deep-CFR poker agent.
 
-## Features (Planned)
+**Why it might interest you:** the [optimisation notes](docs/OPTIMIZATION_NOTES.md)
+document the performance work as 13 lessons with measurements and derivations —
+including the roofline model that predicted a kernel's throughput to within 2%,
+and three optimisations that *failed* and why.
 
-- **More Optimizers**: Adam (Implemented ✅)
-- **Convolutional Neural Networks (CNN)**: Spatial convs and pooling
-- **Recurrent Neural Networks (RNN & LSTM)**: Sequence modeling and BPTT
-- **Transformers**: Multi-head attention and LayerNorm
-- **LLM Inference**: generative unrolling with KV-caching
-
-## Build
+## Quick start
 
 ```bash
-mkdir build && cd build && cmake .. && make -j4
-# Run standard deep learning training demo
+git clone <repo-url> && cd CS200-Cpp
+mkdir build && cd build
+cmake ..          # defaults to Release: -O3 -DNDEBUG -mcpu=native
+make -j8
 ./nn_demo
-# Run reinforcement learning matrix elimination demo
-./gaussian_rl_demo
-# Run Poker DQN RL Texas Hold'em demo
-./poker_rl_demo
-# Run VAE MNIST demo
-./vae_demo
-# Run Conditional Diffusion MNIST demo
-./generate_digits_demo
 ```
+
+> [!IMPORTANT]
+> Build with optimisation. The NEON intrinsics and lazy expression templates are
+> inline-or-nothing: an unoptimised build measures **9-14x slower**. A bare
+> `cmake ..` now defaults to Release, so this is only a hazard if you pass
+> `-DCMAKE_BUILD_TYPE=Debug` explicitly.
+
+## A complete training loop
+
+```cpp
+#include "nn/Module/SequentialBuilder.hpp"
+#include "nn/Module/Linear.hpp"
+#include "nn/Module/Activation.hpp"
+#include "nn/Loss/MSELoss.hpp"
+#include "nn/Optim/SGD.hpp"
+
+using namespace nn;
+
+auto model = SequentialBuilder()
+    .add<Linear>(784, 128)
+    .add<BatchNorm>(128)
+    .add(Activation::ReLU())
+    .add<Dropout>(0.2f)
+    .add<Linear>(128, 10)
+    .add(Activation::Softmax())
+    .build();
+
+SGD      optimizer(0.003f);
+MSELoss  criterion;
+auto     params = model->parameters();
+
+for (int epoch = 0; epoch < 100; ++epoch) {
+    Tensor yHat = model->forward(X);       // builds the autograd graph
+    Tensor loss = criterion(yHat, Y);      // forward(), NOT compute() — see below
+    loss.backward();                       // reverse-mode autodiff
+    optimizer.step(params);
+    optimizer.zeroGrad(params);
+}
+```
+
+Switch device with one line — every kernel has a CPU and a Metal path:
+
+```cpp
+Device::setActive(Device::cpu());     // ARM NEON + ThreadPool
+Device::setActive(Device::metal());   // Metal compute shaders
+```
+
+📘 **[Full usage guide →](docs/USAGE.html)** — tensors, views, autograd, custom
+modules, checkpoints, and the gotchas that cost real debugging time.
+
+## Performance
+
+Measured on an Apple M1 (4P+4E, 7-core GPU) against PyTorch 2.13.0. Full
+methodology, and why each number is what it is, in
+**[benchmark_results.md](benchmark_results.md)**.
+
+### Where the optimisation work got to
+
+| Benchmark | Before | After | Speedup |
+|---|---:|---:|---:|
+| matmul 1024³ (CPU) | 351.6 ms | **8.8–12.4 ms** | **~30–40x** |
+| matmul 1024³ (GPU) | 22.3 ms | **6.0 ms** | **3.4x** |
+| VAE training step | 169.3 ms | **~18.4 ms** | **~9x** |
+
+### Versus PyTorch
+
+| | This library | PyTorch | Ratio |
+|---|---:|---:|---:|
+| matmul 1024³ CPU | 8.8–12.4 ms | 2.9 ms | **0.24–0.33x** |
+| VAE training step | ~18.4 ms | 7.0 ms | **~0.38x** |
+| elementwise `a+b` (256 MB) | **36.7 GB/s** | 22.0 GB/s | **1.7x faster** |
+
+PyTorch's CPU GEMM reaches 607–757 GFLOPS — *above* this chip's ~540 GFLOPS NEON
+peak — because Accelerate dispatches to the **AMX matrix coprocessor**, which is
+undocumented and unreachable from `arm_neon.h` on M1–M3. That puts a hard ceiling
+of ~0.31x on any pure-NEON GEMM. At 0.24–0.33x, essentially all the remaining gap
+is coprocessor access rather than code quality — and single-core throughput is
+**82 GFLOPS against the P-core's 102 GFLOPS peak, or 80% of theoretical**.
+
+On bandwidth-bound elementwise work, where both implementations hit the same
+memory wall, this library is **1.7x faster** — PyTorch's per-op dispatch is pure
+loss there.
+
+> [!NOTE]
+> This is a fanless M1 and it throttles: the same binary measured 8.84 ms and
+> 14.37 ms for 1024³ minutes apart. Ranges are real spread, not rounding.
+
+🚀 **[Optimisation roadmap →](docs/ROADMAP.html)** — what is left, which technique
+each item needs, and the arithmetic showing what it is worth.
+
+## Features
+
+**Tensor system** — N-dimensional tensors, `shared_ptr` storage (Flyweight),
+zero-copy views, PyTorch `reshape`/`view` semantics, `contiguous()`, `clone()`,
+128-byte aligned allocation, `Tensor::empty()` for fill-free output buffers, and
+lazy expression templates (`.lazy()`) that fuse elementwise chains.
+
+**Autograd** — dynamic graph, reverse topological sort, shared `AutogradMeta`
+across views, `NoGrad` scope guard, fused `ExprBackward` gradients.
+
+**Layers** — `Linear` (Xavier), `BatchNorm`, `Dropout`, `ResidualBlock`
+(identity + projection), and `Activation`: ReLU, Sigmoid, Tanh, Softmax,
+LeakyReLU, GELU, SiLU.
+
+**Optimisers** — SGD (+momentum), Adam, RMSProp, AdamW.
+
+**Compute backends** — `CPUBackend` (NEON intrinsics, register-blocked GEMM,
+work-aware ThreadPool) and `MetalBackend` (register-tiled compute shaders,
+build-time embedded, pooled buffers).
+
+**Training** — `DataLoader` with shuffling and iterators, `Checkpoint`
+save/load (Memento), `TrainingCallback` observers, early stopping.
+
+<details>
+<summary><strong>Design patterns used (13)</strong></summary>
+
+| Pattern | Implementation |
+|---|---|
+| Strategy | `Backend` → `CPUBackend`, `MetalBackend` |
+| Abstract Factory | `Device::createBackend()` |
+| Template Method | `Module::forward()` / `backward()` |
+| Factory Method | `Activation::ReLU()`, `::GELU()`, … |
+| Chain of Responsibility | `Sequential::forward()` |
+| Observer | `TrainingCallback` |
+| Singleton | `ThreadPool::instance()` |
+| Builder | `SequentialBuilder` |
+| Flyweight | `Storage` shared via `shared_ptr` |
+| Memento | `Checkpoint::save()` / `load()` |
+| CRTP | `TensorBase<Derived>` |
+| Proxy | Expression templates (`.lazy()`) |
+| Iterator | `DataLoader::begin()` / `end()` |
+
+</details>
+
+## Demos
+
+```bash
+./nn_demo                  # MLP regression, ASCII function plot
+./vae_demo                 # deep residual VAE on MNIST
+./generate_digits_demo      # conditional DDPM, denoising visualised in-console
+./gaussian_rl_demo         # DQN solving Gaussian elimination
+./poker_rl_demo            # Deep CFR, heads-up limit Hold'em
+./nn_cpu_vs_gpu_bench      # the benchmark behind the tables above
+./test_runner              # test suite
+```
+
+## Gotchas
+
+Three things that fail *quietly*. The [usage guide](docs/USAGE.html) covers each
+in full.
+
+1. **`Loss::forward()` attaches the autograd node; `Loss::compute()` does not.**
+   A loop built on `compute()` makes `backward()` a silent no-op — the model
+   trains on nothing while every log line looks normal. Use `forward()` or
+   `operator()`.
+2. **Metal shaders are embedded at build time**, so the GPU path works from any
+   working directory. Previously they were loaded via CWD-relative paths and
+   silently fell back to CPU when run from elsewhere.
+3. **`NN_ENABLE_METAL` defaults to 0 when undefined**, so the library compiles as
+   a pure-C++ unit from the `.cpp` sources alone. See *Vendoring* below.
+
+## Vendoring into another project
+
+The Metal backend is optional and lives in a `.mm` translation unit, so a
+`.cpp`-only build links cleanly with no patching and no Metal frameworks:
+
+```bash
+clang++ -std=c++20 -O3 -mcpu=native -Iinclude \
+        $(find src -name '*.cpp' -not -name 'main.cpp') your_app.cpp
+```
+
+`Device::metal()` still resolves in that configuration — it warns once and
+returns a CPU backend, reporting its name as `Metal(CPU fallback)` so the
+substitution is visible in logs rather than silent. With CMake, use
+`-DNN_ENABLE_METAL=OFF`.
+
+Some files move as pairs: `CPUBackend.cpp` ↔ `Core/ThreadPool.hpp`, and
+`Tensor/Storage.hpp` ↔ `Core/AlignedAllocator.hpp`.
 
 ## Requirements
 
 - C++20 compiler (Apple Clang 21+)
 - CMake ≥ 3.16
-- macOS with ARM64 (Apple Silicon) for NEON SIMD
-- Xcode Metal Toolchain (optional, for GPU acceleration)
+- macOS on Apple Silicon (NEON intrinsics are unconditional)
+- Metal GPU path is optional; shaders compile at runtime, no offline toolchain needed
 
-## Architecture
+## Reproducibility
 
-```
-Infrastructure    → AlignedAllocator, ThreadPool*, Device*
-Compute Backend   → Backend (abstract) → CPUBackend, MetalBackend*
-Tensor Core       → Storage (Flyweight), Tensor, Matrix, Vector
-Neural Network    → Layer (Template Method) → Linear, Activation (Factory Method)
-Model             → Sequential (Chain of Responsibility)
-Optimizers        → Optimizer (abstract) → SGD
-Data              → DataSample, DataLoader
-```
-*Planned for later phases
+`-ffast-math` is **deliberately not used**. It would let the compiler reassociate
+floating-point arithmetic and change accumulation order in the GEMM kernels,
+breaking bit-reproducibility for consuming projects. Speed obtained by silently
+changing the meaning of the program is not a free win.
 
-## Training Demo Output
+The register-blocked kernels *did* change accumulation order versus the original
+scalar loops (partial sums per register tile, BLAS-style `beta=0` on the first
+k-block). Results remain IEEE-754 and were verified against a double-precision
+reference across 42 shape/sign combinations — worst relative error 1.6e-06
+against a 4.9e-04 bound — but they are not bit-identical to pre-optimisation
+output. Tests comparing against stored golden values need a tolerance.
 
-```
-Training for up to 200 epochs...
+## Documentation
 
-  Epoch   1 | MSE Loss:   983.5247
-  Epoch   5 | MSE Loss:   518.3275
-  Epoch  20 | MSE Loss:   121.2793
-  Epoch  50 | MSE Loss:     7.8404
-  Epoch  90 | MSE Loss:     2.1092
-  (Early stopping — loss plateau at epoch 90)
+| | |
+|---|---|
+| **[docs/USAGE.html](docs/USAGE.html)** | How to use the library, end to end |
+| **[docs/OPTIMIZATION_NOTES.md](docs/OPTIMIZATION_NOTES.md)** | 13 lessons on making it fast, with derivations and failures |
+| **[docs/ROADMAP.html](docs/ROADMAP.html)** | What's left, the techniques, and the maths |
+| **[benchmark_results.md](benchmark_results.md)** | Full benchmark methodology and corrections |
+| **[AGENTS.md](AGENTS.md)** · **[TASKS.md](TASKS.md)** | Development log and task tracker |
 
-=== Prediction Test ===
-       x      True y   Predicted     Error
-------------------------------------------
-   -5.00       25.00       25.10      0.10
-    0.00        0.00       -0.36     -0.36
-    5.00       25.00       24.52     -0.48
-    7.00       49.00       48.53     -0.47
-```
+## AI usage declaration
 
-## Design Patterns
-
-| # | Pattern | Implementation | Status |
-|---|---------|---------------|--------|
-| 1 | **Strategy** | `Backend` → `CPUBackend`, `MetalBackend` | ✅ Phase 1 & 4 |
-| 2 | **Abstract Factory** | `Device::createBackend()` | ✅ Phase 3 |
-| 3 | **Template Method** | `Module::forward()`/`backward()` | ✅ Phase 1 & 3.5 |
-| 4 | **Factory Method** | `Activation::ReLU()`, `::Sigmoid()`, `::Tanh()` | ✅ Phase 1 |
-| 5 | **Chain of Responsibility** | `Sequential::forward()` | ✅ Phase 1 |
-| 6 | **Observer** | `TrainingCallback` | ✅ Phase 3 |
-| 7 | **Singleton** | `ThreadPool::instance()` | ✅ Phase 2 |
-| 8 | **Builder** | `SequentialBuilder` | ✅ Phase 3 |
-| 9 | **Flyweight** | `Storage` shared via `shared_ptr` | ✅ Phase 1 |
-| 10 | **Memento** | `Checkpoint::save()`/`load()` | ✅ Phase 3 |
-| 11 | **CRTP** | `TensorBase<Derived>` | ✅ Phase 2 |
-| 12 | **Proxy** | Expression templates | ✅ Phase 2 |
-| 13 | **Iterator** | `DataLoader::begin()`/`end()` | ✅ Phase 3 |
-
-## Performance Benchmarks
-
-The library has been benchmarked on both CPU (ARM NEON + ThreadPool) and GPU (Metal Backend) against PyTorch 2.13.0 on Apple Silicon:
-
-### Matrix Multiplication (matmul)
-Times are shown in milliseconds (ms). Lower is better.
-
-| Matrix Size | C++ CPU | PyTorch CPU | C++ Metal | PyTorch MPS |
-|-------------|---------|-------------|-----------|-------------|
-| 128 x 128   | 0.59 ms | 0.01 ms     | 0.55 ms   | 0.18 ms     |
-| 256 x 256   | 4.72 ms | 0.05 ms     | 1.19 ms   | 1.41 ms     |
-| 512 x 512   | 38.85 ms| 0.27 ms     | 4.49 ms   | 1.13 ms     |
-| 1024 x 1024 | 348.03 ms| 3.01 ms    | 18.75 ms  | 23.15 ms    |
-
-*Note: C++ Metal is **1.19x** and **1.23x** faster than PyTorch MPS for sizes $256 \times 256$ and $1024 \times 1024$ respectively.*
-
-### Deep Residual VAE Model Step
-Batch Size: 512 | Input Dim: 784 | Latent Dim: 16. Total Step time in milliseconds (ms).
-
-| Backend | C++ Library | PyTorch | Ratio (PyTorch / C++) |
-|---------|-------------|---------|-----------------------|
-| CPU     | 168.34 ms   | 5.86 ms | 0.03x                 |
-| GPU     | 142.14 ms   | 6.76 ms | 0.05x                 |
-
-For details on the benchmark layout and architectural analysis, see the [Walkthrough Report](file:///Users/huynguyen/.gemini/antigravity-ide/brain/f82a6bb5-7a3f-4fb4-ad42-4e3d87209412/walkthrough.md).
-
-## AI Usage Declaration
-
-This project uses AI assistance for code generation. All prompts are documented in `prompts.md`.
+This project uses AI assistance for code generation. Prompts are documented in
+`prompts.md`.

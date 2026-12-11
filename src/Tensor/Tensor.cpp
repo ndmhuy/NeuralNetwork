@@ -41,6 +41,16 @@ Tensor::Tensor(std::vector<int> shape) : shape_(std::move(shape)), strides_(comp
     storage_ = std::make_shared<Storage>(size_);
 }
 
+Tensor Tensor::empty(std::vector<int> shape) {
+    Tensor t;
+    t.shape_ = std::move(shape);
+    t.strides_ = computeStrides(t.shape_);
+    t.offset_ = 0;
+    t.size_ = computeSize(t.shape_);
+    t.storage_ = std::make_shared<Storage>(t.size_, Storage::Uninit{});
+    return t;
+}
+
 Tensor::Tensor(std::vector<float> data, std::vector<int> shape)
     : shape_(std::move(shape)), strides_(computeStrides(shape_)), offset_(0) {
     size_ = computeSize(shape_);
@@ -249,7 +259,8 @@ Tensor matmul(const Tensor& A, const Tensor& B) {
     if (K != K2) {
         throw std::invalid_argument("matmul: inner dimensions must match");
     }
-    Tensor C({M, N});
+    // matmul writes every element of C (beta=0), so skip the zero-fill.
+    Tensor C = Tensor::empty({M, N});
     Device::activeBackend()->matmul(std::span<const float>(A.rawData(), M * K),
                                     std::span<const float>(B.rawData(), K * N), std::span<float>(C.rawData(), M * N), M,
                                     K, N);

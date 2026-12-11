@@ -1,0 +1,579 @@
+<title>nn Library Handbook</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;700;800&family=Source+Sans+3:ital,wght@0,400;0,600;1,400&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+
+<style>
+:root{
+  --ground:#F7F8FA; --surface:#FFFFFF; --surface-2:#EDF0F4;
+  --ink:#0F1620; --ink-2:#3D4A5A; --ink-3:#616C7A;
+  --rule:#DCE1E7; --rule-2:#C6CDD6;
+  --accent:#0B7A7A; --accent-ink:#065C5C; --accent-wash:#E2F1F1;
+  --brass:#8F631C; --brass-wash:#F7EEDC;
+  --ceiling:#9A3B47; --ceiling-wash:#F8E8EA;
+  --code-bg:#12181F; --code-ink:#DCE3EA; --code-dim:#7C8A99;
+  --shadow:0 1px 2px rgba(15,22,32,.06),0 8px 24px -12px rgba(15,22,32,.14);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --ground:#10161D; --surface:#171F28; --surface-2:#1E2833;
+    --ink:#E8EDF2; --ink-2:#AAB6C3; --ink-3:#8A97A5;
+    --rule:#26303B; --rule-2:#333F4C;
+    --accent:#4FBFBA; --accent-ink:#7FD4D0; --accent-wash:#14282C;
+    --brass:#D2A24C; --brass-wash:#2A2317;
+    --ceiling:#D98A94; --ceiling-wash:#2C1A1D;
+    --code-bg:#0B1015; --code-ink:#D6DEE6; --code-dim:#6C7A89;
+    --shadow:0 1px 2px rgba(0,0,0,.4),0 8px 24px -12px rgba(0,0,0,.6);
+  }
+}
+:root[data-theme="dark"]{
+  --ground:#10161D; --surface:#171F28; --surface-2:#1E2833;
+  --ink:#E8EDF2; --ink-2:#AAB6C3; --ink-3:#8A97A5;
+  --rule:#26303B; --rule-2:#333F4C;
+  --accent:#4FBFBA; --accent-ink:#7FD4D0; --accent-wash:#14282C;
+  --brass:#D2A24C; --brass-wash:#2A2317;
+  --ceiling:#D98A94; --ceiling-wash:#2C1A1D;
+  --code-bg:#0B1015; --code-ink:#D6DEE6; --code-dim:#6C7A89;
+  --shadow:0 1px 2px rgba(0,0,0,.4),0 8px 24px -12px rgba(0,0,0,.6);
+}
+
+*{box-sizing:border-box}
+body{
+  margin:0; background:var(--ground); color:var(--ink);
+  font-family:"Source Sans 3",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  font-size:17px; line-height:1.65; -webkit-font-smoothing:antialiased;
+}
+code,kbd,pre,.mono{font-family:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,monospace}
+
+/* shell ---- */
+.wrap{max-width:1180px;margin:0 auto;padding:0 28px}
+.masthead{border-bottom:1px solid var(--rule);background:var(--surface)}
+.masthead .wrap{padding-top:44px;padding-bottom:34px}
+.eyebrow{
+  font-family:"IBM Plex Mono",monospace;font-size:11.5px;font-weight:600;
+  letter-spacing:.16em;text-transform:uppercase;color:var(--accent);margin:0 0 14px
+}
+h1{
+  font-family:Archivo,sans-serif;font-weight:800;letter-spacing:-.025em;
+  font-size:clamp(34px,5vw,52px);line-height:1.04;margin:0 0 12px;text-wrap:balance
+}
+.dek{font-size:19px;color:var(--ink-2);max-width:62ch;margin:0}
+.meta{
+  display:flex;flex-wrap:wrap;gap:8px;margin-top:22px;
+  font-family:"IBM Plex Mono",monospace;font-size:12px
+}
+.meta span{
+  border:1px solid var(--rule-2);border-radius:2px;padding:4px 9px;color:var(--ink-2);
+  background:var(--ground)
+}
+
+/* layout ---- */
+.cols{display:grid;grid-template-columns:216px minmax(0,1fr);gap:52px;padding:48px 0 96px}
+@media (max-width:900px){.cols{grid-template-columns:1fr;gap:0;padding-top:32px}}
+
+nav.toc{position:sticky;top:24px;align-self:start;font-family:"IBM Plex Mono",monospace;font-size:12.5px}
+@media (max-width:900px){
+  nav.toc{position:static;margin-bottom:40px;border:1px solid var(--rule);border-radius:2px;padding:18px 20px;background:var(--surface)}
+}
+nav.toc .lbl{
+  font-size:11px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;
+  color:var(--ink-3);padding-bottom:10px;border-bottom:1px solid var(--rule);margin-bottom:12px
+}
+nav.toc ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+nav.toc a{
+  display:block;padding:5px 8px;color:var(--ink-2);text-decoration:none;
+  border-radius:2px;border-left:2px solid transparent
+}
+nav.toc a:hover{color:var(--accent);background:var(--accent-wash);border-left-color:var(--accent)}
+nav.toc a:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+
+main{min-width:0;max-width:70ch}
+section+section{margin-top:60px}
+h2{
+  font-family:Archivo,sans-serif;font-weight:700;letter-spacing:-.018em;font-size:29px;
+  line-height:1.15;margin:0 0 6px;padding-top:8px;text-wrap:balance
+}
+h2 .num{
+  font-family:"IBM Plex Mono",monospace;font-size:13px;font-weight:500;color:var(--ink-3);
+  display:block;letter-spacing:.1em;margin-bottom:8px
+}
+h3{
+  font-family:Archivo,sans-serif;font-weight:700;font-size:19px;letter-spacing:-.01em;
+  margin:36px 0 8px
+}
+p{margin:0 0 15px}
+a{color:var(--accent-ink);text-decoration-thickness:1px;text-underline-offset:2px}
+ul,ol.body{padding-left:22px;margin:0 0 15px}
+li{margin-bottom:7px}
+strong{font-weight:600}
+.lede{font-size:18px;color:var(--ink-2);margin-bottom:22px}
+
+/* code ---- */
+figure.code{margin:22px 0;border:1px solid var(--rule);border-radius:3px;overflow:hidden;background:var(--code-bg)}
+figure.code figcaption{
+  font-family:"IBM Plex Mono",monospace;font-size:11.5px;font-weight:500;letter-spacing:.06em;
+  color:var(--code-dim);background:rgba(255,255,255,.04);padding:8px 14px;
+  border-bottom:1px solid rgba(255,255,255,.07);text-transform:uppercase
+}
+pre{margin:0;padding:16px 18px;overflow-x:auto;color:var(--code-ink);font-size:13.5px;line-height:1.6}
+pre .c{color:var(--code-dim);font-style:italic}
+pre .k{color:#7FD4D0;font-weight:500}
+pre .t{color:#E0B86A}
+pre .s{color:#9FCF8A}
+pre .n{color:#C6A0DC}
+p code,li code,td code{
+  background:var(--surface-2);border:1px solid var(--rule);border-radius:2px;
+  padding:.08em .34em;font-size:.87em;color:var(--ink)
+}
+
+/* plates (callouts) ---- */
+.plate{border:1px solid var(--rule-2);border-top:3px solid var(--ink-3);border-radius:2px;padding:16px 18px;margin:22px 0;background:var(--surface)}
+.plate.warn{border-top-color:var(--ceiling);background:var(--ceiling-wash)}
+.plate.note{border-top-color:var(--accent);background:var(--accent-wash)}
+.plate .tag{
+  font-family:"IBM Plex Mono",monospace;font-size:11px;font-weight:600;letter-spacing:.13em;
+  text-transform:uppercase;display:block;margin-bottom:7px
+}
+.plate.warn .tag{color:var(--ceiling)}
+.plate.note .tag{color:var(--accent-ink)}
+.plate p:last-child{margin-bottom:0}
+
+/* tables ---- */
+.tscroll{overflow-x:auto;margin:22px 0;border:1px solid var(--rule);border-radius:3px;background:var(--surface)}
+table{border-collapse:collapse;width:100%;font-size:14.5px}
+th,td{padding:10px 14px;text-align:left;border-bottom:1px solid var(--rule)}
+th{
+  font-family:"IBM Plex Mono",monospace;font-size:11px;font-weight:600;letter-spacing:.1em;
+  text-transform:uppercase;color:var(--ink-3);background:var(--surface-2);white-space:nowrap
+}
+tbody tr:last-child td{border-bottom:none}
+td.num{font-family:"IBM Plex Mono",monospace;font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+td.mono{font-family:"IBM Plex Mono",monospace;font-size:13px}
+
+footer{border-top:1px solid var(--rule);background:var(--surface);padding:32px 0 44px}
+footer .wrap{display:flex;flex-wrap:wrap;gap:18px;justify-content:space-between;
+  font-family:"IBM Plex Mono",monospace;font-size:12.5px;color:var(--ink-3)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+
+<header class="masthead">
+  <div class="wrap">
+    <p class="eyebrow">nn &#183; C++20 &#183; Apple Silicon</p>
+    <h1>Library Handbook</h1>
+    <p class="dek">Everything you need to build, train and ship with the <code>nn</code>
+    library &#8212; plus the three failure modes that cost real debugging time, and how
+    to avoid them.</p>
+    <div class="meta">
+      <span>no dependencies</span><span>CMake &#8805; 3.16</span>
+      <span>Apple Clang 21+</span><span>NEON + Metal</span>
+    </div>
+  </div>
+</header>
+
+<div class="wrap cols">
+<nav class="toc">
+  <div class="lbl">Contents</div>
+  <ol>
+    <li><a href="#build">Build</a></li>
+    <li><a href="#tensors">Tensors</a></li>
+    <li><a href="#models">Models</a></li>
+    <li><a href="#training">Training loop</a></li>
+    <li><a href="#device">Devices</a></li>
+    <li><a href="#autograd">Autograd</a></li>
+    <li><a href="#custom">Custom modules</a></li>
+    <li><a href="#data">Data &amp; checkpoints</a></li>
+    <li><a href="#gotchas">Failure modes</a></li>
+    <li><a href="#vendor">Vendoring</a></li>
+    <li><a href="#perf">Performance rules</a></li>
+  </ol>
+</nav>
+
+<main>
+
+<section id="build">
+  <h2><span class="num">&#167; 01</span>Build</h2>
+  <p class="lede">A bare <code>cmake ..</code> configures Release. That matters more
+  here than in most projects.</p>
+
+<figure class="code"><figcaption>shell</figcaption><pre>git clone &lt;repo-url&gt; &amp;&amp; cd CS200-Cpp
+mkdir build &amp;&amp; cd build
+cmake ..        <span class="c"># &#8594; Release: -O3 -DNDEBUG -mcpu=native</span>
+make -j8
+./nn_demo</pre></figure>
+
+  <div class="plate warn">
+    <span class="tag">Never ship an unoptimised build</span>
+    <p>The NEON intrinsics and the lazy expression templates are
+    <em>inline-or-nothing</em>: <code>vfmaq_f32</code> is a function call until the
+    optimiser turns it into one instruction, and an un-inlined expression template
+    allocates exactly the temporaries it exists to avoid. Measured penalty:
+    <strong>9.4&#215; on matmul, 13.7&#215; on a training step</strong>. Passing
+    <code>-DCMAKE_BUILD_TYPE=Debug</code> is the only way to get there now, but it
+    is a cliff, not a slope.</p>
+  </div>
+
+  <h3>Configure options</h3>
+  <div class="tscroll"><table>
+    <thead><tr><th>Option</th><th>Default</th><th>Effect</th></tr></thead>
+    <tbody>
+      <tr><td class="mono">CMAKE_BUILD_TYPE</td><td class="mono">Release</td><td>Release gives <code>-O3 -DNDEBUG</code>. Set explicitly to override.</td></tr>
+      <tr><td class="mono">NN_ENABLE_METAL</td><td class="mono">ON</td><td><code>OFF</code> builds CPU-only and links without Metal frameworks.</td></tr>
+    </tbody>
+  </table></div>
+  <p><code>-mcpu=native</code> is added automatically where the compiler accepts it,
+  guarded by <code>check_cxx_compiler_flag</code> so non-Apple-Silicon hosts still
+  configure. On this workload it is worth under 1.5% &#8212; the kernels are limited by
+  memory traffic, not instruction selection.</p>
+</section>
+
+<section id="tensors">
+  <h2><span class="num">&#167; 02</span>Tensors</h2>
+  <p>Storage is shared through <code>shared_ptr</code> (Flyweight), so copies and
+  views are zero-copy and reshapes follow PyTorch semantics.</p>
+
+<figure class="code"><figcaption>tensor basics</figcaption><pre><span class="n">#include</span> <span class="s">"nn/Tensor/Tensor.hpp"</span>
+<span class="k">using namespace</span> nn;
+
+Tensor a({<span class="t">512</span>, <span class="t">784</span>});          <span class="c">// zero-filled</span>
+a.fill(<span class="t">0.5f</span>);
+
+Tensor b = Tensor::empty({<span class="t">512</span>, <span class="t">784</span>});  <span class="c">// NOT zero-filled &#8212; see note</span>
+
+Tensor c = matmul(a, w);              <span class="c">// [512x784] &#183; [784x128]</span>
+Tensor d = a + b;                     <span class="c">// eager elementwise</span>
+Tensor e = (a.lazy() + b.lazy()) * c.lazy();  <span class="c">// fused, one pass</span>
+
+<span class="k">float</span> v   = a.flat(<span class="t">0</span>);              <span class="c">// flat index</span>
+<span class="k">auto</span>  sh  = a.shape();               <span class="c">// std::vector&lt;int&gt;</span>
+Tensor f   = a.reshape({<span class="t">512</span>, <span class="t">28</span>, <span class="t">28</span>});  <span class="c">// view, no copy</span>
+Tensor g   = f.contiguous();          <span class="c">// materialise if strided</span>
+Tensor h   = a.clone();               <span class="c">// deep copy</span></pre></figure>
+
+  <div class="plate note">
+    <span class="tag">Tensor::empty()</span>
+    <p><code>Tensor::empty()</code> skips the zero-fill &#8212; <strong>62&#8211;67&#215; cheaper</strong>
+    for a 401k-element tensor. Use it only where every element is written before it
+    is read, which is true of any buffer a backend kernel fills completely. An
+    uninitialised buffer that <em>is</em> read first is a real bug that looks like
+    random noise, so the fill remains the default.</p>
+  </div>
+
+  <h3>Expression templates</h3>
+  <p>Calling <code>.lazy()</code> builds a compile-time expression tree and evaluates
+  the whole chain in one pass, rather than materialising an intermediate tensor per
+  operator. On memory-bound elementwise work this is the difference between one trip
+  through DRAM and three.</p>
+</section>
+
+<section id="models">
+  <h2><span class="num">&#167; 03</span>Models</h2>
+  <p><code>SequentialBuilder</code> gives a fluent interface; <code>.add&lt;T&gt;(args&#8230;)</code>
+  constructs in place, and <code>.add(ptr)</code> takes an existing module.</p>
+
+<figure class="code"><figcaption>model definition</figcaption><pre><span class="n">#include</span> <span class="s">"nn/Module/SequentialBuilder.hpp"</span>
+<span class="n">#include</span> <span class="s">"nn/Module/Linear.hpp"</span>
+<span class="n">#include</span> <span class="s">"nn/Module/Activation.hpp"</span>
+<span class="n">#include</span> <span class="s">"nn/Module/BatchNorm.hpp"</span>
+<span class="n">#include</span> <span class="s">"nn/Module/Dropout.hpp"</span>
+<span class="n">#include</span> <span class="s">"nn/Module/ResidualBlock.hpp"</span>
+
+<span class="k">auto</span> model = SequentialBuilder()
+    .add&lt;Linear&gt;(<span class="t">784</span>, <span class="t">128</span>)          <span class="c">// Xavier init</span>
+    .add&lt;BatchNorm&gt;(<span class="t">128</span>)
+    .add(Activation::ReLU())
+    .add&lt;Dropout&gt;(<span class="t">0.2f</span>)
+    .add(std::make_unique&lt;ResidualBlock&gt;(
+        SequentialBuilder()
+            .add&lt;Linear&gt;(<span class="t">128</span>, <span class="t">128</span>)
+            .add&lt;BatchNorm&gt;(<span class="t">128</span>)
+            .add(Activation::ReLU())
+            .add&lt;Linear&gt;(<span class="t">128</span>, <span class="t">128</span>)
+            .add&lt;BatchNorm&gt;(<span class="t">128</span>)
+            .build()))
+    .add(Activation::ReLU())
+    .add&lt;Linear&gt;(<span class="t">128</span>, <span class="t">10</span>)
+    .add(Activation::Softmax())
+    .build();</pre></figure>
+
+  <h3>Available activations</h3>
+  <div class="tscroll"><table>
+    <thead><tr><th>Factory</th><th>Notes</th></tr></thead>
+    <tbody>
+      <tr><td class="mono">Activation::ReLU()</td><td>&#8212;</td></tr>
+      <tr><td class="mono">Activation::Sigmoid()</td><td>&#8212;</td></tr>
+      <tr><td class="mono">Activation::Tanh()</td><td>&#8212;</td></tr>
+      <tr><td class="mono">Activation::Softmax()</td><td>Over the last axis; backward uses the saved output</td></tr>
+      <tr><td class="mono">Activation::LeakyReLU(a)</td><td>Default <code>a = 0.01f</code></td></tr>
+      <tr><td class="mono">Activation::GELU()</td><td><strong>tanh approximation</strong>, not the erf form</td></tr>
+      <tr><td class="mono">Activation::SiLU()</td><td>Exact, <code>x &#183; &#963;(x)</code></td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="training">
+  <h2><span class="num">&#167; 04</span>Training loop</h2>
+  <p>Four calls per step: forward, loss, backward, optimiser. Zero the gradients
+  after stepping, not before the forward.</p>
+
+<figure class="code"><figcaption>complete training loop</figcaption><pre><span class="n">#include</span> <span class="s">"nn/Loss/MSELoss.hpp"</span>
+<span class="n">#include</span> <span class="s">"nn/Optim/Adam.hpp"</span>
+
+Adam    optimizer(<span class="t">0.005f</span>);
+MSELoss criterion;
+<span class="k">auto</span>    params = model-&gt;parameters();
+
+<span class="k">for</span> (<span class="k">int</span> epoch = <span class="t">0</span>; epoch &lt; <span class="t">100</span>; ++epoch) {
+    loader.shuffle();
+    <span class="k">float</span> epochLoss = <span class="t">0.0f</span>;
+
+    <span class="k">for</span> (<span class="k">int</span> b = <span class="t">0</span>; b &lt; loader.numBatches(); ++b) {
+        <span class="k">auto</span> batch = loader.getBatch(b);
+        Tensor X = makeInputTensor(batch);   <span class="c">// fresh per step</span>
+        Tensor Y = makeTargetTensor(batch);
+
+        Tensor yHat = model-&gt;forward(X);
+        Tensor loss = criterion(yHat, Y);    <span class="c">// operator() &#8594; forward()</span>
+
+        loss.backward();
+        optimizer.step(params);
+        optimizer.zeroGrad(params);
+
+        epochLoss += loss.flat(<span class="t">0</span>);
+    }
+    std::cout &lt;&lt; <span class="s">"epoch "</span> &lt;&lt; epoch
+              &lt;&lt; <span class="s">"  loss "</span> &lt;&lt; epochLoss / loader.numBatches() &lt;&lt; <span class="s">"\n"</span>;
+}</pre></figure>
+
+  <h3>Optimisers</h3>
+  <div class="tscroll"><table>
+    <thead><tr><th>Class</th><th>Constructor</th></tr></thead>
+    <tbody>
+      <tr><td class="mono">SGD</td><td class="mono">SGD(lr, momentum = 0.0f)</td></tr>
+      <tr><td class="mono">Adam</td><td class="mono">Adam(lr, b1 = 0.9, b2 = 0.999, eps = 1e-8)</td></tr>
+      <tr><td class="mono">RMSProp</td><td class="mono">RMSProp(lr, alpha, eps)</td></tr>
+      <tr><td class="mono">AdamW</td><td class="mono">AdamW(lr, &#8230;, weightDecay)</td></tr>
+    </tbody>
+  </table></div>
+  <p>All take <code>std::vector&lt;Tensor*&gt;</code> from <code>Module::parameters()</code>,
+  and all expose <code>step()</code> and <code>zeroGrad()</code>.</p>
+
+  <h3>Evaluation mode</h3>
+  <p><code>Dropout</code> is an identity function and <code>BatchNorm</code> uses its
+  running statistics when the module is not training. Wrap inference in
+  <code>NoGrad</code> so no graph is built:</p>
+
+<figure class="code"><figcaption>inference</figcaption><pre>model-&gt;setTraining(<span class="k">false</span>);
+{
+    NoGrad guard;                 <span class="c">// no autograd nodes allocated</span>
+    Tensor pred = model-&gt;forward(X);
+}
+model-&gt;setTraining(<span class="k">true</span>);</pre></figure>
+</section>
+
+<section id="device">
+  <h2><span class="num">&#167; 05</span>Devices</h2>
+  <p>One global active device selects the backend for every kernel. Switch it
+  before allocating the model.</p>
+
+<figure class="code"><figcaption>device selection</figcaption><pre><span class="n">#include</span> <span class="s">"nn/Core/Device.hpp"</span>
+
+Device::setActive(Device::cpu());     <span class="c">// NEON + ThreadPool</span>
+Device::setActive(Device::metal());   <span class="c">// Metal compute shaders</span>
+
+std::cout &lt;&lt; Device::active()-&gt;name();          <span class="c">// "CPU" | "Metal"</span>
+std::cout &lt;&lt; Device::activeBackend()-&gt;name();    <span class="c">// "CPUBackend" | "MetalBackend"</span></pre></figure>
+
+  <div class="plate note">
+    <span class="tag">When to prefer CPU</span>
+    <p>The GPU only wins on large GEMMs. <code>MetalBackend</code> itself falls back
+    to the CPU below <code>M&#183;N&#183;K = 65536</code>, and it delegates activations, losses
+    and optimiser steps to the CPU backend by design &#8212; after the CPU kernels were
+    optimised, that delegation is frequently the <em>faster</em> path. For batch-1
+    inference the CPU is the right answer at every layer width.</p>
+  </div>
+</section>
+
+<section id="autograd">
+  <h2><span class="num">&#167; 06</span>Autograd</h2>
+  <p>A dynamic graph, built during forward and walked in reverse topological order
+  by <code>Tensor::backward()</code>. <code>AutogradMeta</code> is shared across every
+  copy and view of a tensor, so setting a gradient on any copy is visible through
+  all of them &#8212; including the parameter the optimiser holds.</p>
+
+<figure class="code"><figcaption>gradients directly</figcaption><pre>Tensor x({<span class="t">4</span>, <span class="t">4</span>});
+x.fill(<span class="t">2.0f</span>);
+x.setRequiresGrad(<span class="k">true</span>);
+
+Tensor y = matmul(x, w);
+Tensor l = criterion(y, target);
+l.backward();
+
+<span class="k">auto</span> g = x.grad();          <span class="c">// std::shared_ptr&lt;Tensor&gt;, null if never set</span>
+<span class="k">if</span> (g) std::cout &lt;&lt; g-&gt;flat(<span class="t">0</span>);</pre></figure>
+
+  <p>Reusing a leaf tensor across many <code>backward()</code> calls is fine &#8212;
+  measured flat at ~0.025 ms/step over 200 steps with no graph growth. Allocating
+  inputs per step is simply the conventional pattern, and it is cheap.</p>
+</section>
+
+<section id="custom">
+  <h2><span class="num">&#167; 07</span>Custom modules</h2>
+  <p>Derive from <code>Module</code>, implement <code>forward()</code>, and attach a
+  <code>ModuleBackward</code> node capturing your own <code>backward()</code>. Register
+  child modules so <code>parameters()</code> finds them.</p>
+
+<figure class="code"><figcaption>a custom leaf module</figcaption><pre><span class="k">class</span> Scale : <span class="k">public</span> Module {
+<span class="k">public</span>:
+    <span class="k">explicit</span> Scale(<span class="k">float</span> s) : s_(s) {}
+
+    Tensor forward(<span class="k">const</span> Tensor&amp; input) <span class="k">override</span> {
+        Tensor out = Tensor::empty(input.shape());   <span class="c">// we write every element</span>
+        Device::activeBackend()-&gt;scalarMul(
+            {input.rawData(),  (size_t)input.size()}, s_,
+            {out.rawData(),    (size_t)out.size()});
+
+        <span class="k">if</span> (GradMode::is_enabled()) {
+            out.setRequiresGrad(<span class="k">true</span>);
+            out.setGradFn(std::make_shared&lt;ModuleBackward&gt;(
+                [<span class="k">this</span>](<span class="k">const</span> Tensor&amp; g) { <span class="k">return</span> <span class="k">this</span>-&gt;backward(g); },
+                input));
+        }
+        <span class="k">return</span> out;
+    }
+
+    Tensor backward(<span class="k">const</span> Tensor&amp; gradOutput) {
+        Tensor gi = Tensor::empty(gradOutput.shape());
+        Device::activeBackend()-&gt;scalarMul(
+            {gradOutput.rawData(), (size_t)gradOutput.size()}, s_,
+            {gi.rawData(),         (size_t)gi.size()});
+        <span class="k">return</span> gi;
+    }
+
+<span class="k">private</span>:
+    <span class="k">float</span> s_;
+};</pre></figure>
+
+  <p>For a composite module, hold children as <code>unique_ptr</code> and call
+  <code>registerModule("name", child.get())</code> in the constructor &#8212; that is what
+  makes their parameters visible to the optimiser and to checkpoints.</p>
+</section>
+
+<section id="data">
+  <h2><span class="num">&#167; 08</span>Data &amp; checkpoints</h2>
+
+<figure class="code"><figcaption>DataLoader</figcaption><pre><span class="n">#include</span> <span class="s">"nn/Data/DataLoader.hpp"</span>
+
+std::vector&lt;DataSample&gt; samples = loadMyData();
+DataLoader loader(samples, <span class="c">/*batchSize=*/</span><span class="t">64</span>);
+
+loader.shuffle();                       <span class="c">// Fisher-Yates</span>
+<span class="k">for</span> (<span class="k">int</span> b = <span class="t">0</span>; b &lt; loader.numBatches(); ++b) {
+    std::span&lt;<span class="k">const</span> DataSample&gt; batch = loader.getBatch(b);
+    <span class="c">// &#8230; build tensors from batch</span>
+}
+<span class="c">// numBatches() drops an incomplete final batch.</span></pre></figure>
+
+<figure class="code"><figcaption>Checkpoint (Memento)</figcaption><pre><span class="n">#include</span> <span class="s">"nn/Training/Checkpoint.hpp"</span>
+
+Checkpoint::save(<span class="s">"model.bin"</span>, model-&gt;parameters());
+Checkpoint::load(<span class="s">"model.bin"</span>, model-&gt;parameters());</pre></figure>
+</section>
+
+<section id="gotchas">
+  <h2><span class="num">&#167; 09</span>Failure modes</h2>
+  <p class="lede">Three ways this library fails <em>quietly</em>. Each of these cost
+  real debugging time before it was documented.</p>
+
+  <div class="plate warn">
+    <span class="tag">1 &#8212; compute() makes backward() a silent no-op</span>
+    <p><code>Loss::forward()</code> attaches the autograd node.
+    <code>Loss::compute()</code> is pure maths and attaches nothing, so a training
+    loop built on it produces a loss with no graph &#8212; <code>backward()</code> does
+    nothing, and every log line looks completely normal while the model learns
+    nothing. This cost one downstream project 79,000 samples of training.</p>
+  </div>
+
+<figure class="code"><figcaption>the distinction</figcaption><pre>Tensor loss = criterion.compute(pred, target);  <span class="c">// WRONG &#8212; no graph</span>
+Tensor loss = criterion.forward(pred, target); <span class="c">// correct</span>
+Tensor loss = criterion(pred, target);         <span class="c">// correct (operator())</span></pre></figure>
+
+  <p><code>compute()</code> and <code>gradient()</code> are public only so concrete
+  losses can override them. Treat them as internal.</p>
+
+  <div class="plate warn">
+    <span class="tag">2 &#8212; a Metal request can silently become CPU</span>
+    <p>If <code>NN_ENABLE_METAL</code> is 0, <code>Device::metal()</code> still
+    resolves &#8212; it warns once and returns a CPU backend. It reports its name as
+    <code>Metal(CPU fallback)</code> rather than <code>CPU</code> specifically so the
+    substitution is visible in logs. Check
+    <code>Device::activeBackend()-&gt;name()</code> if GPU execution matters.</p>
+  </div>
+
+  <div class="plate warn">
+    <span class="tag">3 &#8212; optimised results are not bit-identical to older ones</span>
+    <p>The register-blocked GEMM kernels changed floating-point <em>accumulation
+    order</em> &#8212; partial sums per register tile, and BLAS-style <code>beta=0</code> on
+    the first k-block. Results are still IEEE-754 and <code>-ffast-math</code> is not
+    used, but they differ in the last bits from the pre-optimisation scalar loops.
+    Verified against a double-precision reference across 42 shape/sign combinations:
+    worst relative error 1.6 &#215; 10&#8315;&#8310; against a 4.9 &#215; 10&#8315;&#8308; bound. <strong>Any test
+    comparing against stored golden values needs a tolerance, not equality.</strong></p>
+  </div>
+</section>
+
+<section id="vendor">
+  <h2><span class="num">&#167; 10</span>Vendoring</h2>
+  <p>The Metal backend lives in a <code>.mm</code> translation unit and
+  <code>NN_ENABLE_METAL</code> defaults to <strong>0 when undefined</strong> &#8212; chosen
+  precisely so a <code>.cpp</code>-only build links with no patching and no Metal
+  frameworks.</p>
+
+<figure class="code"><figcaption>drop-in, no CMake, no defines</figcaption><pre>clang++ -std=c++20 -O3 -mcpu=native -Iinclude \
+        $(find src -name <span class="s">'*.cpp'</span> -not -name <span class="s">'main.cpp'</span>) your_app.cpp</pre></figure>
+
+  <p>With CMake, <code>-DNN_ENABLE_METAL=OFF</code> does the same. Some headers and
+  sources move as pairs:</p>
+  <ul>
+    <li><code>src/Compute/CPUBackend.cpp</code> &#8596; <code>include/nn/Core/ThreadPool.hpp</code>
+    (it calls <code>parallelForBlocked</code>)</li>
+    <li><code>include/nn/Tensor/Storage.hpp</code> &#8596; <code>include/nn/Core/AlignedAllocator.hpp</code>
+    (it uses <code>DefaultInitAllocator</code>)</li>
+  </ul>
+  <p>Metal shader sources are embedded into the binary at build time, so the GPU path
+  works from any working directory. They were previously read from CWD-relative
+  paths and fell back to CPU silently when the binary ran from elsewhere.</p>
+</section>
+
+<section id="perf">
+  <h2><span class="num">&#167; 11</span>Performance rules</h2>
+  <p>Five habits that matter, each measured. The reasoning behind them is in the
+  <a href="OPTIMIZATION_NOTES.md">optimisation notes</a>.</p>
+
+  <div class="tscroll"><table>
+    <thead><tr><th>Do this</th><th>Because</th><th>Measured</th></tr></thead>
+    <tbody>
+      <tr><td>Build Release</td><td>Intrinsics and expression templates need inlining</td><td class="num">9&#8211;14&#215;</td></tr>
+      <tr><td>Use <code>Tensor::empty()</code> for kernel outputs</td><td>Skips a full pass over the buffer</td><td class="num">62&#8211;67&#215;</td></tr>
+      <tr><td>Batch your work</td><td>Fixed per-op cost amortises across the batch</td><td class="num">2.4&#215;/sample</td></tr>
+      <tr><td>Chain elementwise ops with <code>.lazy()</code></td><td>One pass through memory instead of N</td><td class="num">up to 3&#215;</td></tr>
+      <tr><td>Keep the CPU backend for small work</td><td>GPU dispatch costs ~100 &#181;s regardless of size</td><td class="num">&#8212;</td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="plate">
+    <span class="tag">Benchmarking on a fanless Mac</span>
+    <p>This hardware throttles hard under sustained load: the same binary measured
+    8.84 ms and 14.37 ms for a 1024&#179; matmul minutes apart. Check <code>uptime</code>
+    before trusting any wall-clock number, warm up at every shape you time, run at
+    least 20 iterations, and report throughput (GFLOPS, GB/s) next to time so that
+    physically impossible numbers announce themselves.</p>
+  </div>
+</section>
+
+</main>
+</div>
+
+<footer><div class="wrap">
+  <span>nn &#8212; C++20 deep learning from scratch</span>
+  <span>Handbook &#183; Apple Silicon &#183; NEON + Metal</span>
+</div></footer>

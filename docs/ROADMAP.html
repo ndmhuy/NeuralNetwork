@@ -1,0 +1,553 @@
+<title>Kernel Optimisation Roadmap</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;700;800&family=Source+Sans+3:ital,wght@0,400;0,600;1,400&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+
+<style>
+:root{
+  --ground:#F7F8FA; --surface:#FFFFFF; --surface-2:#EDF0F4;
+  --ink:#0F1620; --ink-2:#3D4A5A; --ink-3:#616C7A;
+  --rule:#DCE1E7; --rule-2:#C6CDD6;
+  --accent:#0B7A7A; --accent-ink:#065C5C; --accent-wash:#E2F1F1;
+  --brass:#8F631C; --brass-line:#B07D2B; --brass-wash:#F7EEDC;
+  --ceiling:#9A3B47; --ceiling-wash:#F8E8EA;
+  --grid:#D3DAE2; --plot-bg:#FFFFFF;
+  --code-bg:#12181F; --code-ink:#DCE3EA; --code-dim:#7C8A99;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --ground:#10161D; --surface:#171F28; --surface-2:#1E2833;
+    --ink:#E8EDF2; --ink-2:#AAB6C3; --ink-3:#8A97A5;
+    --rule:#26303B; --rule-2:#333F4C;
+    --accent:#4FBFBA; --accent-ink:#7FD4D0; --accent-wash:#14282C;
+    --brass:#D2A24C; --brass-line:#D2A24C; --brass-wash:#2A2317;
+    --ceiling:#D98A94; --ceiling-wash:#2C1A1D;
+    --grid:#2B3541; --plot-bg:#131A22;
+    --code-bg:#0B1015; --code-ink:#D6DEE6; --code-dim:#6C7A89;
+  }
+}
+:root[data-theme="dark"]{
+  --ground:#10161D; --surface:#171F28; --surface-2:#1E2833;
+  --ink:#E8EDF2; --ink-2:#AAB6C3; --ink-3:#8A97A5;
+  --rule:#26303B; --rule-2:#333F4C;
+  --accent:#4FBFBA; --accent-ink:#7FD4D0; --accent-wash:#14282C;
+  --brass:#D2A24C; --brass-line:#D2A24C; --brass-wash:#2A2317;
+  --ceiling:#D98A94; --ceiling-wash:#2C1A1D;
+  --grid:#2B3541; --plot-bg:#131A22;
+  --code-bg:#0B1015; --code-ink:#D6DEE6; --code-dim:#6C7A89;
+}
+
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);
+  font-family:"Source Sans 3",-apple-system,BlinkMacSystemFont,sans-serif;
+  font-size:17px;line-height:1.65;-webkit-font-smoothing:antialiased}
+code,pre,.mono{font-family:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,monospace}
+.wrap{max-width:940px;margin:0 auto;padding:0 28px}
+
+header.top{border-bottom:1px solid var(--rule);background:var(--surface)}
+header.top .wrap{padding:46px 28px 36px}
+.eyebrow{font-family:"IBM Plex Mono",monospace;font-size:11.5px;font-weight:600;
+  letter-spacing:.16em;text-transform:uppercase;color:var(--accent);margin:0 0 14px}
+h1{font-family:Archivo,sans-serif;font-weight:800;letter-spacing:-.026em;
+  font-size:clamp(34px,5.2vw,54px);line-height:1.03;margin:0 0 14px;text-wrap:balance}
+.dek{font-size:19px;color:var(--ink-2);max-width:64ch;margin:0}
+
+main{padding:52px 0 100px}
+section+section{margin-top:64px}
+h2{font-family:Archivo,sans-serif;font-weight:700;letter-spacing:-.018em;
+  font-size:30px;line-height:1.13;margin:0 0 10px;text-wrap:balance}
+h3{font-family:Archivo,sans-serif;font-weight:700;font-size:19px;margin:30px 0 8px}
+p{margin:0 0 15px;max-width:70ch}
+a{color:var(--accent-ink);text-underline-offset:2px}
+ul{padding-left:22px;margin:0 0 15px;max-width:70ch}li{margin-bottom:7px}
+.lede{font-size:18px;color:var(--ink-2);max-width:66ch}
+.sectlabel{font-family:"IBM Plex Mono",monospace;font-size:11px;font-weight:600;
+  letter-spacing:.14em;text-transform:uppercase;color:var(--ink-3);
+  padding-bottom:9px;border-bottom:1px solid var(--rule);margin-bottom:20px}
+
+/* figure ---------------------------------------- */
+figure.fig{margin:0 0 26px;border:1px solid var(--rule);border-radius:3px;
+  background:var(--plot-bg);overflow:hidden}
+figure.fig .body{overflow-x:auto;padding:18px 18px 6px}
+figure.fig svg{display:block;min-width:660px}
+figure.fig figcaption{font-size:14px;color:var(--ink-2);padding:12px 18px 16px;
+  border-top:1px solid var(--rule);background:var(--surface-2);max-width:none}
+
+/* formula --------------------------------------- */
+.formula{background:var(--surface);border:1px solid var(--rule-2);
+  border-left:3px solid var(--brass-line);border-radius:2px;
+  padding:14px 16px;margin:18px 0;overflow-x:auto}
+.formula pre{margin:0;font-size:13.5px;line-height:1.75;color:var(--ink)}
+.formula .note{font-family:"Source Sans 3",sans-serif;font-size:13.5px;
+  color:var(--ink-3);margin-top:9px;display:block}
+
+/* item cards ------------------------------------ */
+.item{border:1px solid var(--rule);border-top:3px solid var(--accent);
+  border-radius:3px;background:var(--surface);padding:22px 24px;margin-bottom:20px}
+.item.gated{border-top-color:var(--ceiling)}
+.item.later{border-top-color:var(--ink-3)}
+.item h3{margin:0 0 4px;font-size:21px}
+.rank{font-family:"IBM Plex Mono",monospace;font-size:11px;font-weight:600;
+  letter-spacing:.13em;text-transform:uppercase;color:var(--accent);display:block;margin-bottom:8px}
+.item.gated .rank{color:var(--ceiling)}
+.item.later .rank{color:var(--ink-3)}
+.chips{display:flex;flex-wrap:wrap;gap:7px;margin:14px 0 4px}
+.chip{font-family:"IBM Plex Mono",monospace;font-size:11.5px;font-weight:500;
+  border:1px solid var(--rule-2);border-radius:2px;padding:4px 9px;color:var(--ink-2);
+  background:var(--ground);white-space:nowrap}
+.chip b{font-weight:600;color:var(--ink)}
+.chip.hot{border-color:var(--brass-line);background:var(--brass-wash);color:var(--brass)}
+.chip.hot b{color:var(--brass)}
+.tech{font-family:"IBM Plex Mono",monospace;font-size:12.5px;color:var(--accent-ink);
+  background:var(--accent-wash);border:1px solid var(--rule-2);border-radius:2px;
+  padding:8px 11px;margin:12px 0;display:block}
+
+/* tables ---------------------------------------- */
+.tscroll{overflow-x:auto;margin:20px 0;border:1px solid var(--rule);
+  border-radius:3px;background:var(--surface)}
+table{border-collapse:collapse;width:100%;font-size:14.5px}
+th,td{padding:10px 13px;text-align:left;border-bottom:1px solid var(--rule)}
+th{font-family:"IBM Plex Mono",monospace;font-size:11px;font-weight:600;letter-spacing:.1em;
+  text-transform:uppercase;color:var(--ink-3);background:var(--surface-2);white-space:nowrap}
+tbody tr:last-child td{border-bottom:none}
+td.num{font-family:"IBM Plex Mono",monospace;font-variant-numeric:tabular-nums;
+  text-align:right;white-space:nowrap}
+td.mono{font-family:"IBM Plex Mono",monospace;font-size:13px}
+tr.drop td{color:var(--ink-3)}
+.bar{display:inline-block;height:9px;background:var(--accent);border-radius:1px;
+  vertical-align:middle;margin-right:7px}
+.bar.b2{background:var(--brass-line)}
+
+.plate{border:1px solid var(--rule-2);border-top:3px solid var(--ink-3);border-radius:2px;
+  padding:16px 18px;margin:20px 0;background:var(--surface)}
+.plate.warn{border-top-color:var(--ceiling);background:var(--ceiling-wash)}
+.plate .tag{font-family:"IBM Plex Mono",monospace;font-size:11px;font-weight:600;
+  letter-spacing:.13em;text-transform:uppercase;display:block;margin-bottom:7px}
+.plate.warn .tag{color:var(--ceiling)}
+.plate p:last-child{margin-bottom:0}
+
+footer{border-top:1px solid var(--rule);background:var(--surface);padding:30px 0 44px}
+footer .wrap{display:flex;flex-wrap:wrap;gap:16px;justify-content:space-between;
+  font-family:"IBM Plex Mono",monospace;font-size:12.5px;color:var(--ink-3)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+
+<header class="top"><div class="wrap">
+  <p class="eyebrow">nn &#183; Apple M1 &#183; performance evaluation</p>
+  <h1>Kernel Optimisation Roadmap</h1>
+  <p class="dek">Six candidates, ranked by measured share of runtime and the
+  arithmetic that predicts what each is worth. Two are being dropped, and the
+  reasoning for dropping them is the useful part.</p>
+</div></header>
+
+<main class="wrap">
+
+<section>
+  <div class="sectlabel">Where the time actually goes</div>
+  <h2>86% of a training step is one operation</h2>
+  <p class="lede">A 10-second sampling profile of the real VAE training loop, by leaf
+  symbol. This number governs everything below: no non-GEMM optimisation can be
+  worth more than 14%, however elegant it is.</p>
+
+  <div class="tscroll"><table>
+    <thead><tr><th>Leaf symbol</th><th>Share</th><th></th></tr></thead>
+    <tbody>
+      <tr><td class="mono">gemmRowMajorB &#8212; matmul + matmulTransA</td><td class="num">53.8%</td>
+          <td><span class="bar" style="width:161px"></span></td></tr>
+      <tr><td class="mono">matmulTransB</td><td class="num">32.2%</td>
+          <td><span class="bar" style="width:97px"></span></td></tr>
+      <tr><td class="mono">expf &#8212; sigmoid / tanh / GELU</td><td class="num">3.2%</td>
+          <td><span class="bar b2" style="width:10px"></span></td></tr>
+      <tr><td class="mono">elementwise + Adam + losses</td><td class="num">2.5%</td>
+          <td><span class="bar b2" style="width:8px"></span></td></tr>
+      <tr><td class="mono">memory plumbing &#8212; bzero / memmove / Storage</td><td class="num">2.4%</td>
+          <td><span class="bar b2" style="width:7px"></span></td></tr>
+      <tr><td class="mono">BatchNorm forward + backward</td><td class="num">2.2%</td>
+          <td><span class="bar b2" style="width:7px"></span></td></tr>
+      <tr><td class="mono">Dropout &#8212; mask + RNG</td><td class="num">1.5%</td>
+          <td><span class="bar b2" style="width:5px"></span></td></tr>
+      <tr><td class="mono">gradient accumulation &#8212; operator+=</td><td class="num">1.2%</td>
+          <td><span class="bar b2" style="width:4px"></span></td></tr>
+      <tr><td class="mono">sigmoid / sigmoidBackward (non-expf)</td><td class="num">1.0%</td>
+          <td><span class="bar b2" style="width:3px"></span></td></tr>
+    </tbody>
+  </table></div>
+  <p><strong>GEMM: 86.0%. Everything else combined: 14.0%.</strong> That single
+  ratio reorders the roadmap &#8212; and demotes the item that had been ranked first.</p>
+</section>
+
+<section>
+  <div class="sectlabel">The model everything is judged against</div>
+  <h2>Roofline</h2>
+
+  <div class="formula"><pre>P_attainable  =  min( P_peak ,  I &#215; B )
+
+I  =  arithmetic intensity   [FLOP / byte]
+B  =  bandwidth of whichever level the traffic actually reaches
+P_peak (all 8 cores, NEON fp32)  =  540 GFLOPS
+B_DRAM (measured, triad, 4 threads)  =  36.7 GB/s
+
+ridge point:   I* = P_peak / B  =  540 / 36.7  =  14.7 FLOP/byte</pre>
+  <span class="note">Below I* the kernel is bandwidth-bound; above it, compute-bound.</span></div>
+
+  <figure class="fig">
+    <div class="body">
+    <svg viewBox="0 0 720 430" role="img" aria-labelledby="rlt rld">
+      <title id="rlt">Roofline: NEON fp32 on Apple M1</title>
+      <desc id="rld">Log-log roofline. The naive matmul sits exactly on the DRAM
+      bandwidth diagonal at 0.167 FLOP per byte and 6.2 GFLOPS. The register-blocked
+      kernel at 1.6 FLOP per byte reaches 243 GFLOPS, far above the DRAM diagonal,
+      because its traffic stays in cache. Accelerate reaches 738 GFLOPS, above the
+      NEON compute roof, using the AMX coprocessor.</desc>
+
+      <!-- grid -->
+      <g stroke="var(--grid)" stroke-width="1" opacity=".8">
+        <line x1="64" y1="372" x2="696" y2="372"/>
+        <line x1="64" y1="256" x2="696" y2="256"/>
+        <line x1="64" y1="140" x2="696" y2="140"/>
+        <line x1="64" y1="24"  x2="696" y2="24"/>
+        <line x1="64"    y1="24" x2="64"    y2="372"/>
+        <line x1="316.3" y1="24" x2="316.3" y2="372"/>
+        <line x1="610.7" y1="24" x2="610.7" y2="372" stroke-dasharray="3 3"/>
+      </g>
+      <!-- y labels -->
+      <g font-family="IBM Plex Mono, monospace" font-size="10.5" fill="var(--ink-3)" text-anchor="end">
+        <text x="56" y="376">1</text><text x="56" y="260">10</text>
+        <text x="56" y="144">100</text><text x="56" y="28">1000</text>
+      </g>
+      <!-- x labels -->
+      <g font-family="IBM Plex Mono, monospace" font-size="10.5" fill="var(--ink-3)" text-anchor="middle">
+        <text x="64" y="390">0.1</text><text x="316.3" y="390">1</text>
+        <text x="610.7" y="390">14.7</text><text x="696" y="390">32</text>
+      </g>
+      <text x="380" y="412" font-family="IBM Plex Mono, monospace" font-size="11"
+            fill="var(--ink-2)" text-anchor="middle">arithmetic intensity &#8212; FLOP / byte</text>
+      <text x="18" y="198" font-family="IBM Plex Mono, monospace" font-size="11"
+            fill="var(--ink-2)" text-anchor="middle" transform="rotate(-90 18 198)">GFLOPS</text>
+
+      <!-- AMX line (above the NEON roof) -->
+      <line x1="64" y1="39.3" x2="696" y2="39.3" stroke="var(--ceiling)"
+            stroke-width="1.5" stroke-dasharray="6 4"/>
+      <text x="690" y="34" font-family="IBM Plex Mono, monospace" font-size="10.5"
+            fill="var(--ceiling)" text-anchor="end">PyTorch / Accelerate &#8212; AMX coprocessor &#183; 738</text>
+
+      <!-- compute roof -->
+      <line x1="610.7" y1="55.1" x2="696" y2="55.1" stroke="var(--ink-2)" stroke-width="2"/>
+      <!-- DRAM diagonal -->
+      <line x1="64" y1="306.5" x2="610.7" y2="55.1" stroke="var(--ink-2)" stroke-width="2"/>
+      <text x="150" y="268" font-family="IBM Plex Mono, monospace" font-size="10.5"
+            fill="var(--ink-2)" transform="rotate(-24.7 150 268)">DRAM roof &#8212; 36.7 GB/s</text>
+      <text x="655" y="49" font-family="IBM Plex Mono, monospace" font-size="10.5"
+            fill="var(--ink-2)" text-anchor="middle">NEON peak &#183; 540</text>
+
+      <!-- measured points -->
+      <!-- naive: on the diagonal -->
+      <circle cx="120.3" cy="280.1" r="5" fill="var(--brass-line)"/>
+      <text x="132" y="277" font-family="IBM Plex Mono, monospace" font-size="11" fill="var(--brass)">
+        naive kernel &#183; I=0.167 &#183; 6.2 GFLOPS</text>
+      <text x="132" y="291" font-family="IBM Plex Mono, monospace" font-size="10" fill="var(--ink-3)">
+        model predicted 6.1 &#8212; matched to 2%</text>
+
+      <!-- TransB 4x4 -->
+      <circle cx="316.3" cy="107" r="5" fill="var(--accent)"/>
+      <text x="328" y="104" font-family="IBM Plex Mono, monospace" font-size="11" fill="var(--accent-ink)">
+        matmulTransB 4&#215;4 &#183; I=1.0</text>
+
+      <!-- current 4x16 -->
+      <circle cx="367.7" cy="95.2" r="5.5" fill="var(--accent)"/>
+      <text x="379" y="86" font-family="IBM Plex Mono, monospace" font-size="11" fill="var(--accent-ink)">
+        shipped 4&#215;16 &#183; I=1.6 &#183; 243 GFLOPS</text>
+
+      <!-- target 8x8 -->
+      <circle cx="392.2" cy="65.8" r="5.5" fill="none" stroke="var(--brass-line)"
+              stroke-width="2" stroke-dasharray="3 2"/>
+      <text x="404" y="62" font-family="IBM Plex Mono, monospace" font-size="11" fill="var(--brass)">
+        target 8&#215;8 + balanced threads &#183; I=2.0 &#183; ~437</text>
+
+      <!-- arrow: naive -> shipped -->
+      <path d="M 132 268 Q 250 200 356 100" fill="none" stroke="var(--accent)"
+            stroke-width="1.2" stroke-dasharray="4 3" opacity=".7"/>
+      <!-- arrow: shipped -> target -->
+      <path d="M 373 88 L 388 70" fill="none" stroke="var(--brass-line)" stroke-width="1.5"/>
+      <path d="M 388 70 l -5.5 1 l 2 -5" fill="var(--brass-line)"/>
+    </svg>
+    </div>
+    <figcaption><strong>Reading it.</strong> The naive kernel sat <em>on</em> the DRAM
+    diagonal &#8212; its <code>C</code> traffic genuinely reached memory, which is why the
+    roofline predicted 6.1 against 6.2 measured. Register blocking lifted the kernel
+    <em>off</em> that diagonal: at I = 1.6 the DRAM roof allows only 59 GFLOPS, and it
+    achieves 243, so its traffic now stays in cache and the binding constraint has
+    moved to compute peak and thread efficiency. Accelerate sits above the NEON roof
+    entirely &#8212; different silicon, not better code.</figcaption>
+  </figure>
+</section>
+
+<section>
+  <div class="sectlabel">Ranked candidates</div>
+  <h2>What to build, and what each is worth</h2>
+  <p class="lede">Ranked by expected gain &#215; share of runtime attacked, not by how
+  interesting the technique is.</p>
+
+  <div class="item">
+    <span class="rank">Rank 1 &#183; highest value / effort</span>
+    <h3>Balance chunks across P-cores and E-cores</h3>
+    <p>The thread pool splits work into equal chunks, one per core. But this chip is
+    <strong>asymmetric</strong>: 4 Firestorm P-cores and 4 Icestorm E-cores at roughly
+    one third the throughput. With equal chunks, the join barrier waits for the
+    slowest chunk &#8212; so every GEMM runs at E-core speed.</p>
+
+    <div class="formula"><pre>let r_P = P-core rate,  r_E &#8776; r_P / 3,   N = total work
+
+uniform, 8 equal chunks:   T = (N/8) / r_E     = 0.375 &#183; N/r_P
+                              throughput = 2.67 r_P  &#8594;  219 GFLOPS
+
+rate-proportional:         T = N / (4r_P + 4r_E) = 0.1875 &#183; N/r_P
+                              throughput = 5.33 r_P  &#8594;  437 GFLOPS
+
+predicted gain = 2.00&#215;</pre>
+    <span class="note">Measured today: 243 GFLOPS &#8212; within 11% of the uniform-chunk
+    prediction, which is what confirms load imbalance as the dominant scaling loss.</span></div>
+
+    <p>Amdahl's law reaches the same place independently. Observed scaling is 2.96&#215;
+    on 7 workers, implying a serial fraction of <code>f = 0.227</code>:</p>
+    <div class="formula"><pre>S = 1 / ( f + (1-f)/P )        &#8594;   f = 0.227  at S = 2.96, P = 7
+if f &#8594; 0.05:  S = 5.38&#215;        &#8594;   442 GFLOPS</pre>
+    <span class="note">437 and 442 from two unrelated models. The same imbalance.</span></div>
+
+    <span class="tech">Technique: dynamic work-stealing &#8212; many small chunks drained
+    first-come-first-served, instead of one static chunk per worker. Needs no
+    knowledge of which core is which, and self-balances under external load.</span>
+    <div class="chips">
+      <span class="chip hot">predicted <b>1.8&#8211;2.0&#215;</b></span>
+      <span class="chip">attacks <b>86%</b> of runtime</span>
+      <span class="chip">effort <b>low</b></span>
+      <span class="chip">risk <b>low</b></span>
+      <span class="chip">numerics <b>unchanged</b></span>
+    </div>
+  </div>
+
+  <div class="item">
+    <span class="rank">Rank 2 &#183; cheapest real gain</span>
+    <h3>Square the register tile &#8212; 4&#215;16 &#8594; 8&#215;8</h3>
+    <p>Intensity grows with the tile's <em>area</em> but its cost grows with the
+    tile's <em>perimeter</em>. So for a fixed register budget the optimum is square,
+    and the shipped 4&#215;16 is not.</p>
+
+    <div class="formula"><pre>            2&#183;MR&#183;NR              MR &#183; NR
+I(MR,NR) = &#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;  =  &#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;      [FLOP/byte]
+            4&#183;(MR + NR)         2&#183;(MR + NR)
+
+  4&#215;16   I = 1.60      16 acc + 5 =  21 vector regs
+  8&#215; 8   I = 2.00      16 acc + 3 =  19 vector regs   &#8592; +25% for free
+  8&#215;16   I = 2.67      32 acc + 5 =  37 vector regs   &#8592; SPILLS (>32)
+
+register budget:   MR&#183;NR/4  +  NR/4  +  1   &#8804;   32</pre>
+    <span class="note">Identical accumulator count, 25% more arithmetic per byte.</span></div>
+
+    <p>Already measured in a standalone harness on 4 P-cores, and the effect is
+    largest at exactly the shapes this library uses:</p>
+    <div class="tscroll"><table>
+      <thead><tr><th>Size</th><th>4&#215;16</th><th>8&#215;8</th><th>Gain</th></tr></thead>
+      <tbody>
+        <tr><td class="mono">512</td><td class="num">132.2</td><td class="num">245.4</td><td class="num">1.86&#215;</td></tr>
+        <tr><td class="mono">1024</td><td class="num">200.0</td><td class="num">246.7</td><td class="num">1.23&#215;</td></tr>
+        <tr><td class="mono">2048</td><td class="num">243.3</td><td class="num">251.9</td><td class="num">1.04&#215;</td></tr>
+      </tbody>
+    </table></div>
+    <span class="tech">Technique: retune MR/NR in the micro-kernel; the strided-A
+    design already generalises, so <code>matmul</code> and <code>matmulTransA</code>
+    both inherit it. Edge handling needs the new block size.</span>
+    <div class="chips">
+      <span class="chip hot">measured <b>1.04&#8211;1.86&#215;</b></span>
+      <span class="chip">attacks <b>54%</b> of runtime</span>
+      <span class="chip">effort <b>low</b></span>
+      <span class="chip">risk <b>low</b></span>
+      <span class="chip">numerics <b>order changes</b></span>
+    </div>
+  </div>
+
+  <div class="item">
+    <span class="rank">Rank 3 &#183; biggest single kernel</span>
+    <h3>Transpose <code>B</code> so <code>matmulTransB</code> can use the fast kernel</h3>
+    <p><code>matmulTransB</code> alone is <strong>32% of the entire training step</strong>
+    &#8212; 37% of all GEMM time. It is stuck in a slower form for a structural reason:
+    with <code>B</code> stored <code>[N&#215;K]</code>, the columns of <code>B&#7488;</code> are
+    strided, so the broadcast micro-kernel cannot vector-load them. It uses a
+    dot-product form instead, and that form's accumulators cost 4&#215; more registers:</p>
+
+    <div class="formula"><pre>broadcast form:    accumulators = MR&#183;NR/4  vector regs   &#8594;  8&#215;8 fits (16)
+dot-product form:  accumulators = MR&#183;NR    vector regs   &#8594;  4&#215;4 fills it (16)
+
+so matmulTransB is capped at   I(4,4) = 1.00 FLOP/byte
+while the broadcast kernel gets I(8,8) = 2.00 FLOP/byte     &#8592; 2&#215; more
+
+cost to escape: transpose B once   = 2&#183;N&#183;K&#183;4 bytes of traffic
+   for N=128, K=784:  0.80 MB / 36.7 GB/s  =  22 &#181;s
+   amortised over a 103 MFLOP GEMM that currently takes ~430 &#181;s</pre>
+    <span class="note">22 &#181;s spent to make a 430 &#181;s kernel up to 2&#215; faster.</span></div>
+
+    <span class="tech">Technique: pack <code>B</code> into row-major once per call,
+    then dispatch the existing broadcast micro-kernel. This is the one place panel
+    packing genuinely pays &#8212; not for TLB reasons, but to unlock a better tile shape.</span>
+    <div class="chips">
+      <span class="chip hot">predicted <b>1.4&#8211;1.8&#215;</b> on this kernel</span>
+      <span class="chip">attacks <b>32%</b> of runtime</span>
+      <span class="chip">effort <b>medium</b></span>
+      <span class="chip">risk <b>low</b></span>
+      <span class="chip">numerics <b>order changes</b></span>
+    </div>
+  </div>
+
+  <div class="item">
+    <span class="rank">Rank 4 &#183; GPU only</span>
+    <h3>Zero-copy Metal buffers</h3>
+    <p>The Metal GEMM reaches 356 GFLOPS in the library but 574 in a copy-free
+    harness. The whole difference is three host copies per call.</p>
+    <div class="formula"><pre>per matmul call, 1024&#179;:   A in + B in + C out  =  3 &#215; 4 MB  =  12.6 MB
+at 36.7 GB/s                                   &#8776;  343 &#181;s  of a 6.03 ms call
+
+requirement: newBufferWithBytesNoCopy needs PAGE-aligned memory.
+Storage is 128-byte aligned; Apple Silicon pages are 16 KB.
+&#8594; page-align allocations above a size threshold only:
+  waste &#8804; 16 KB &#215; (large tensors), not &#215; 175 tensors/step</pre></div>
+    <span class="tech">Technique: size-gated page-aligned allocation in
+    <code>AlignedAllocator</code>, then wrap tensor memory directly with
+    <code>newBufferWithBytesNoCopy</code> &#8212; genuinely zero-copy on unified memory.</span>
+    <div class="chips">
+      <span class="chip hot">predicted <b>1.6&#215;</b> GPU GEMM</span>
+      <span class="chip">attacks <b>GPU path only</b></span>
+      <span class="chip">effort <b>medium</b></span>
+      <span class="chip">risk <b>medium</b> &#8212; alignment invariants</span>
+    </div>
+  </div>
+
+  <div class="item later">
+    <span class="rank">Rank 5 &#183; architecturally the differentiator</span>
+    <h3>Fuse <code>Linear &#8594; BatchNorm &#8594; activation</code> as a GEMM epilogue</h3>
+    <p>This was ranked first in an earlier draft. The profile demotes it &#8212; honestly,
+    and this is the correction worth keeping.</p>
+    <div class="formula"><pre>unfused epilogue traffic:  GEMM store + BN read/write + act read/write
+                           = 5 &#183; M&#183;N &#183; 4 bytes
+fused (apply in-register before the store)
+                           = 1 &#183; M&#183;N &#183; 4 bytes
+
+M=512, N=128:   1.31 MB &#8594; 0.26 MB   saves 1.05 MB = 28.6 &#181;s per chain
+&#8776; 24 chain-equivalents per step  &#8594;  0.69 ms of an 18.4 ms step  =  3.7%</pre>
+    <span class="note">Capped by the 14% that is not GEMM. Grows with N and batch.</span></div>
+    <p>Still worth building, for a reason the current numbers do not show: eager
+    PyTorch <em>cannot</em> fuse &#8212; the eager contract requires materialising every
+    intermediate. This is the one item on the list that could make the library
+    genuinely faster than eager PyTorch rather than merely closer to it. It is a
+    strategic bet, not a 2025 speedup.</p>
+    <span class="tech">Technique: pass a callable epilogue into the micro-kernel,
+    applied to the 4&#215;16 (or 8&#215;8) accumulator block before the store.</span>
+    <div class="chips">
+      <span class="chip">predicted <b>1.04&#215;</b> now</span>
+      <span class="chip">attacks <b>&#8804;14%</b> of runtime</span>
+      <span class="chip">effort <b>high</b></span>
+      <span class="chip">risk <b>medium</b></span>
+      <span class="chip">strategic <b>high</b></span>
+    </div>
+  </div>
+
+  <div class="item gated">
+    <span class="rank">Rank 6 &#183; the only way past the ceiling</span>
+    <h3>SME2 outer-product GEMM on M4 and later</h3>
+    <p>Every item above competes for the same ~540 GFLOPS of NEON. PyTorch reaches
+    607&#8211;757 GFLOPS because Accelerate dispatches to the <strong>AMX
+    coprocessor</strong>, which is undocumented and unreachable from
+    <code>arm_neon.h</code> on M1&#8211;M3. That is the hard 0.31&#215; ceiling.</p>
+    <div class="formula"><pre>SME FMOPA &#8212; outer-product accumulate into the 2-D ZA tile:
+
+  ZA[i][j]  +=  Za[i] &#215; Zb[j]        for all i,j  in one instruction
+
+fp32 MACs per instruction = (SVL/32)&#178;
+  SVL = 512 bits &#8594;  16 &#215; 16  =  256 MACs  =  512 FLOP / instruction
+  NEON FMA       &#8594;              4 MACs  =    8 FLOP / instruction
+                                            &#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;
+                                            64&#215; per instruction
+
+runtime gate (never compile-time):
+  sysctl hw.optional.arm.FEAT_SME hw.optional.arm.FEAT_SME2</pre>
+    <span class="note">SME2 is architectural and public &#8212; <code>arm_sme.h</code> already
+    ships in Apple Clang 21. Unlike AMX, you may target it directly.</span></div>
+    <p>Estimated ceiling shift: <strong>0.31&#215; &#8594; 0.6&#8211;0.85&#215;</strong> of PyTorch CPU.
+    Cannot be developed here &#8212; this M1 reports <code>FEAT_SME: 0</code>.</p>
+    <div class="chips">
+      <span class="chip hot">predicted <b>2&#8211;3&#215;</b> on M4+</span>
+      <span class="chip">attacks <b>86%</b> of runtime</span>
+      <span class="chip">effort <b>high</b></span>
+      <span class="chip">risk <b>high</b> &#8212; untestable here</span>
+      <span class="chip">gated <b>M4 hardware</b></span>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="sectlabel">Removed from the plan</div>
+  <h2>Two items being dropped</h2>
+  <p class="lede">Both were on the previous list. Measurement removed them, which is
+  worth more than quietly leaving them there.</p>
+
+  <div class="tscroll"><table>
+    <thead><tr><th>Dropped</th><th>Why</th></tr></thead>
+    <tbody>
+      <tr class="drop">
+        <td class="mono">Goto-style panel packing<br>(for TLB reach)</td>
+        <td>Measured <strong>no benefit, sometimes worse</strong>: at 1024 the packed
+        harness gave 267 GFLOPS vs 266 unpacked; at 512 it gave 267 vs
+        <strong>290</strong>. The TLB argument only bites when <code>B</code> exceeds
+        TLB reach &#8212; <code>N&#183;K&#183;4 &gt; ~4 MB</code>. This library's <code>B</code> is
+        401 KB. Packing survives on the list <em>only</em> inside Rank 3, where its
+        purpose is unlocking a tile shape, not TLB behaviour.</td>
+      </tr>
+      <tr class="drop">
+        <td class="mono">Vectorised NEON <code>expf</code></td>
+        <td>Worth ~3.2% at most, and a polynomial approximation changes results in a
+        way reassociation does not. A downstream project depends on reproducible
+        IEEE-754 semantics. <strong>Declined on correctness, not on value.</strong>
+        The threading fix already took the same code path from 918 &#181;s to 321 &#181;s
+        without touching numerics.</td>
+      </tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section>
+  <div class="sectlabel">If all of it lands</div>
+  <h2>Projected end state</h2>
+  <div class="tscroll"><table>
+    <thead><tr><th>Stage</th><th>GEMM</th><th>VAE step</th><th>vs PyTorch</th></tr></thead>
+    <tbody>
+      <tr><td>Original</td><td class="num">6.2 GFLOPS</td><td class="num">169.3 ms</td><td class="num">0.04&#215;</td></tr>
+      <tr><td>Today</td><td class="num">243 GFLOPS</td><td class="num">18.4 ms</td><td class="num">0.38&#215;</td></tr>
+      <tr><td>+ Rank 1 (balanced threads)</td><td class="num">~437</td><td class="num">~11 ms</td><td class="num">~0.64&#215;</td></tr>
+      <tr><td>+ Rank 2 &amp; 3 (tile + TransB)</td><td class="num">~500+</td><td class="num">~8&#8211;9 ms</td><td class="num">~0.8&#215;</td></tr>
+      <tr><td class="mono">NEON ceiling (all 8 cores)</td><td class="num">540</td><td class="num">&#8212;</td><td class="num">&#8212;</td></tr>
+      <tr><td class="mono">PyTorch (AMX coprocessor)</td><td class="num">738</td><td class="num">6.99 ms</td><td class="num">1.00&#215;</td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="plate warn">
+    <span class="tag">What these projections are not</span>
+    <p>Ranks 1&#8211;3 multiply on paper (2.0 &#215; 1.25 &#215; 1.4 &#8776; 3.5&#215;) but they will not
+    compose that cleanly: all three chase the same 540 GFLOPS roof, and each one
+    removes a bottleneck that was partly hiding the next. Treat the 8&#8211;9 ms row as
+    the optimistic end of a range, and re-profile after <em>every</em> item &#8212;
+    Lesson 3b in the <a href="OPTIMIZATION_NOTES.md">optimisation notes</a> exists
+    because a hot spot moved into a kernel that had just been optimised, and only a
+    profile found it.</p>
+  </div>
+
+  <p>Reaching ~0.8&#215; of a vendor BLAS running on a matrix coprocessor you cannot
+  address &#8212; with hand-written NEON, no dependencies, and 80% of single-core
+  theoretical peak &#8212; would be the honest headline. Parity is not available on this
+  silicon at any effort. On M4 it is.</p>
+</section>
+
+</main>
+
+<footer><div class="wrap">
+  <span>nn &#8212; kernel optimisation roadmap</span>
+  <span>measured on Apple M1 &#183; 4P+4E &#183; 7-core GPU</span>
+</div></footer>

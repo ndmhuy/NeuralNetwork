@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>walkthrough — NeuralNetwork (CS200-Cpp)</title>
+<style>
+:root{--bg:#fcfcfd;--surface:#fff;--line:#e4e4e9;--tx:#18181b;--mut:#52525b;--dim:#8b8b94;
+ --accent:#2563eb;--accent-soft:#eff4ff;--ok:#15803d;--warn:#b45309;--code:#f4f4f6;
+ --ui:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
+ --mono:ui-monospace,'SF Mono',Menlo,monospace}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1013;--surface:#17181c;
+ --line:#2a2c33;--tx:#ececef;--mut:#a1a1aa;--dim:#71717a;--accent:#7ba2ff;--accent-soft:#1a2036;
+ --ok:#4ade80;--warn:#fbbf24;--code:#1d1f24}}
+:root[data-theme="dark"]{--bg:#0f1013;--surface:#17181c;--line:#2a2c33;--tx:#ececef;--mut:#a1a1aa;
+ --dim:#71717a;--accent:#7ba2ff;--accent-soft:#1a2036;--ok:#4ade80;--warn:#fbbf24;--code:#1d1f24}
+*{box-sizing:border-box}
+html{background:var(--bg);scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:var(--ui);font-size:15.5px;
+ line-height:1.68;padding:38px 20px 80px}
+main{max-width:78ch;margin:0 auto}
+.banner{background:var(--accent-soft);border:1px solid var(--line);border-left:3px solid var(--accent);
+ border-radius:0 9px 9px 0;padding:11px 15px;margin:0 0 26px;font-size:13px;color:var(--mut)}
+.banner b{color:var(--accent)}
+.banner code{background:transparent;border:none;padding:0;color:var(--tx)}
+.stamp{font-family:var(--mono);font-size:11.5px;color:var(--dim);margin-top:5px}
+h1{font-size:clamp(25px,4.5vw,34px);line-height:1.15;letter-spacing:-.021em;margin:0 0 14px;
+ text-wrap:balance}
+h2{font-size:21px;margin:38px 0 10px;letter-spacing:-.012em;padding-bottom:6px;
+ border-bottom:1px solid var(--line)}
+h3{font-size:17.5px;margin:26px 0 7px}
+h4,h5,h6{font-size:15px;margin:20px 0 6px;color:var(--mut);text-transform:none}
+p,li{color:var(--mut)}
+strong{color:var(--tx);font-weight:600}
+a{color:var(--accent);text-decoration:none;border-bottom:1px solid transparent}
+a:hover,a:focus-visible{border-bottom-color:currentColor}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:3px}
+code{font-family:var(--mono);font-size:.87em;background:var(--code);padding:1.5px 5px;
+ border-radius:4px;border:1px solid var(--line)}
+pre{background:var(--code);border:1px solid var(--line);border-radius:9px;padding:13px 15px;
+ overflow-x:auto;margin:14px 0}
+pre code{background:none;border:none;padding:0;font-size:13px;line-height:1.58}
+blockquote{margin:14px 0;padding:10px 16px;border-left:2px solid var(--warn);background:var(--surface);
+ border-radius:0 7px 7px 0;color:var(--mut)}
+blockquote p:first-child{margin-top:0}blockquote p:last-child{margin-bottom:0}
+table{border-collapse:collapse;width:100%;font-size:13.5px;margin:0}
+.tbl{overflow-x:auto;border:1px solid var(--line);border-radius:9px;margin:15px 0}
+th,td{text-align:left;padding:8px 13px;border-bottom:1px solid var(--line)}
+th{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--dim);font-weight:650;
+ background:var(--code)}
+td{color:var(--mut);font-variant-numeric:tabular-nums}
+tr:last-child td{border-bottom:none}
+hr{border:none;border-top:1px solid var(--line);margin:30px 0}
+ul,ol{padding-left:24px}
+li{margin:5px 0}
+/* GFM task lists: python-markdown emits literal [ ] / [x], swapped for real boxes below */
+li.task{list-style:none;margin-left:-22px;padding-left:26px;position:relative}
+li.task::before{position:absolute;left:0;top:0;font-family:var(--mono);font-size:13px}
+li.done::before{content:"\2611";color:var(--ok)}
+li.todo::before{content:"\2610";color:var(--dim)}
+li.done{color:var(--dim)}
+img{max-width:100%;height:auto}
+footer{max-width:78ch;margin:52px auto 0;padding-top:16px;border-top:1px solid var(--line);
+ font-size:12.5px;color:var(--dim)}
+.idx{list-style:none;padding:0}
+.idx li{margin:9px 0;padding:12px 15px;background:var(--surface);border:1px solid var(--line);
+ border-radius:9px}
+.idx a{font-size:16px;font-weight:600}
+.idx .meta{font-family:var(--mono);font-size:11.5px;color:var(--dim);margin-top:3px}
+@media print{body{padding:0;font-size:10.5pt}.banner{border-left-width:2px}
+ h2,h3{page-break-after:avoid}pre,.tbl,blockquote{page-break-inside:avoid}}
+</style></head><body><main>
+<div class="banner">
+<b>Generated view — do not edit.</b> This is a rendered copy of <code>walkthrough.md</code>;
+edit the markdown and re-run <code>render_docs.py</code>. Gitignored by design (g-rule-14 class A).
+<div class="stamp">source walkthrough.md · modified 2026-07-02 06:23 UTC · rendered 2026-08-21 11:41 UTC · commit 88fb169</div>
+</div>
+<h1 id="fused-autograd-via-expression-templates-implementation-walkthrough">Fused Autograd via Expression Templates — Implementation Walkthrough</h1>
+<p>We have successfully resolved the correctness issues in our autograd engine and implemented the <strong>Fused Autograd via Expression Templates</strong> optimization. All unit tests, including a new comprehensive test for fused expression backpropagation, pass successfully.</p>
+<hr />
+<h2 id="changes-implemented">🛠️ Changes Implemented</h2>
+<h3 id="1-correctness-autogradmeta-shared-identity">1. Correctness: <code>AutogradMeta</code> Shared Identity</h3>
+<ul>
+<li><strong>The Issue</strong>: Copies of <code>Tensor</code> made inside <code>GradFn</code> classes did not share gradient accumulator memory when the initial <code>grad_</code> was <code>nullptr</code>.</li>
+<li><strong>The Fix</strong>: Defined <code>struct AutogradMeta</code> in <a href="file:///Users/huynguyen/Documents/CS200-Cpp/include/nn/Autograd/AutogradMeta.hpp">AutogradMeta.hpp</a> and replaced individual fields in <code>Tensor</code> with <code>std::shared_ptr&lt;AutogradMeta&gt; meta_</code>.</li>
+<li><strong>Outcome</strong>: All tensor aliases, views, and copies now share a unified autograd identity, allowing gradients to correctly flow back to leaf parameter tensors.</li>
+</ul>
+<h3 id="2-element-wise-simd-gradient-propagation">2. Element-Wise SIMD Gradient Propagation</h3>
+<ul>
+<li><strong>The Design</strong>: Added <code>propagate_grad(size_t i, float grad)</code> and <code>propagate_grad_neon(size_t i, float32x4_t grad)</code> across all expression templates in <a href="file:///Users/huynguyen/Documents/CS200-Cpp/include/nn/Tensor/Expression.hpp">Expression.hpp</a>.</li>
+<li><strong>Behavior</strong>:</li>
+<li><code>AddExpr</code> / <code>SubExpr</code>: Fans out gradient values down the tree.</li>
+<li><code>MulExpr</code> / <code>DivExpr</code>: Evaluates derivatives natively in NEON SIMD registers.</li>
+<li><code>Tensor</code>: Accumulates gradients into its own memory in-place.</li>
+<li><strong>Operand Ownership</strong>: Changed expression types to store child nodes <strong>by value</strong> (instead of <code>const &amp;</code>) to prevent lifetime issues (dangling references) when expression trees are stored inside the autograd graph.</li>
+</ul>
+<h3 id="3-fused-autograd-bridge-exprbackward">3. Fused Autograd Bridge: <code>ExprBackward</code></h3>
+<ul>
+<li><strong>Bridge Design</strong>: Created <a href="file:///Users/huynguyen/Documents/CS200-Cpp/include/nn/Autograd/ExprBackward.hpp">ExprBackward.hpp</a> as a templated <code>GradFn</code> node wrapper.</li>
+<li><strong>Zero Allocations</strong>: Pre-allocates and clears leaf gradients once, then runs a single parallelized SIMD loop to write gradients directly to leaf storages. No intermediate gradient tensors are ever allocated.</li>
+<li><strong>Double-Accumulation Fix</strong>: Checked for <code>ExprBackward</code> in <code>Tensor::backward()</code> to bypass the default eager accumulation step (since <code>ExprBackward</code> directly writes to leaves during the propagation pass).</li>
+</ul>
+<h3 id="4-opt-in-interface-lazytensor">4. Opt-In Interface: <code>LazyTensor</code></h3>
+<ul>
+<li><strong>Interface</strong>: Implemented <code>Tensor::lazy()</code>, which wraps a tensor inside <code>LazyTensor</code> to bypass eager operators and force template dispatch.</li>
+<li><strong>Usage Example</strong>:
+  <code>cpp
+  nn::Tensor T = A.lazy() * B.lazy() + C.lazy();
+  T.backward(); // Triggers a single fused backward pass</code></li>
+</ul>
+<hr />
+<h2 id="verification-unit-tests">🧪 Verification &amp; Unit Tests</h2>
+<h3 id="fused-autograd-test-case">Fused Autograd Test Case</h3>
+<p>Added a detailed verification suite in <a href="file:///Users/huynguyen/Documents/CS200-Cpp/tests/test_nn.cpp#L279">test_nn.cpp</a>:
+1. <strong>Mathematical Check</strong>: Verified that the forward pass evaluates <code>T = A * B + C</code> correctly to <code>10.0f</code>.
+2. <strong>Derivative Check</strong>: Verified that the backward pass computes the correct gradients:
+   - $\frac{\partial T}{\partial A} = B = 3.0$
+   - $\frac{\partial T}{\partial B} = A = 2.0$
+   - $\frac{\partial T}{\partial C} = 1.0$
+3. <strong>Chained Addition Check</strong>: Reset gradients and verified <code>T = A + B + C</code> yields $\frac{\partial T}{\partial A} = \frac{\partial T}{\partial B} = \frac{\partial T}{\partial C} = 1.0$.</p>
+<h3 id="run-results">Run Results</h3>
+<p>All tests compile and pass:</p>
+<pre><code class="language-bash">$ ./test_runner
+========================================================
+                NN LIBRARY UNIT TESTS                   
+========================================================
+[ RUN      ] test_aligned_allocator
+[       OK ] test_aligned_allocator
+[ RUN      ] test_tensor_basics
+[       OK ] test_tensor_basics
+[ RUN      ] test_matrix_operations
+[       OK ] test_matrix_operations
+[ RUN      ] test_vector_operations
+[       OK ] test_vector_operations
+[ RUN      ] test_model_regression_linear
+[       OK ] test_model_regression_linear
+[ RUN      ] test_model_regression_quadratic
+[       OK ] test_model_regression_quadratic
+[ RUN      ] test_fused_autograd
+[       OK ] test_fused_autograd
+========================================================
+              ALL TESTS PASSED SUCCESSFULLY!            
+========================================================
+</code></pre>
+<footer>Rendered view of <code>walkthrough.md</code> for <strong>NeuralNetwork (CS200-Cpp)</strong> ·
+self-contained, opens offline · <a href="./index.html">all rendered docs</a></footer>
+</main></body></html>

@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TASKS — NeuralNetwork (CS200-Cpp)</title>
+<style>
+:root{--bg:#fcfcfd;--surface:#fff;--line:#e4e4e9;--tx:#18181b;--mut:#52525b;--dim:#8b8b94;
+ --accent:#2563eb;--accent-soft:#eff4ff;--ok:#15803d;--warn:#b45309;--code:#f4f4f6;
+ --ui:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
+ --mono:ui-monospace,'SF Mono',Menlo,monospace}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1013;--surface:#17181c;
+ --line:#2a2c33;--tx:#ececef;--mut:#a1a1aa;--dim:#71717a;--accent:#7ba2ff;--accent-soft:#1a2036;
+ --ok:#4ade80;--warn:#fbbf24;--code:#1d1f24}}
+:root[data-theme="dark"]{--bg:#0f1013;--surface:#17181c;--line:#2a2c33;--tx:#ececef;--mut:#a1a1aa;
+ --dim:#71717a;--accent:#7ba2ff;--accent-soft:#1a2036;--ok:#4ade80;--warn:#fbbf24;--code:#1d1f24}
+*{box-sizing:border-box}
+html{background:var(--bg);scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:var(--ui);font-size:15.5px;
+ line-height:1.68;padding:38px 20px 80px}
+main{max-width:78ch;margin:0 auto}
+.banner{background:var(--accent-soft);border:1px solid var(--line);border-left:3px solid var(--accent);
+ border-radius:0 9px 9px 0;padding:11px 15px;margin:0 0 26px;font-size:13px;color:var(--mut)}
+.banner b{color:var(--accent)}
+.banner code{background:transparent;border:none;padding:0;color:var(--tx)}
+.stamp{font-family:var(--mono);font-size:11.5px;color:var(--dim);margin-top:5px}
+h1{font-size:clamp(25px,4.5vw,34px);line-height:1.15;letter-spacing:-.021em;margin:0 0 14px;
+ text-wrap:balance}
+h2{font-size:21px;margin:38px 0 10px;letter-spacing:-.012em;padding-bottom:6px;
+ border-bottom:1px solid var(--line)}
+h3{font-size:17.5px;margin:26px 0 7px}
+h4,h5,h6{font-size:15px;margin:20px 0 6px;color:var(--mut);text-transform:none}
+p,li{color:var(--mut)}
+strong{color:var(--tx);font-weight:600}
+a{color:var(--accent);text-decoration:none;border-bottom:1px solid transparent}
+a:hover,a:focus-visible{border-bottom-color:currentColor}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:3px}
+code{font-family:var(--mono);font-size:.87em;background:var(--code);padding:1.5px 5px;
+ border-radius:4px;border:1px solid var(--line)}
+pre{background:var(--code);border:1px solid var(--line);border-radius:9px;padding:13px 15px;
+ overflow-x:auto;margin:14px 0}
+pre code{background:none;border:none;padding:0;font-size:13px;line-height:1.58}
+blockquote{margin:14px 0;padding:10px 16px;border-left:2px solid var(--warn);background:var(--surface);
+ border-radius:0 7px 7px 0;color:var(--mut)}
+blockquote p:first-child{margin-top:0}blockquote p:last-child{margin-bottom:0}
+table{border-collapse:collapse;width:100%;font-size:13.5px;margin:0}
+.tbl{overflow-x:auto;border:1px solid var(--line);border-radius:9px;margin:15px 0}
+th,td{text-align:left;padding:8px 13px;border-bottom:1px solid var(--line)}
+th{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--dim);font-weight:650;
+ background:var(--code)}
+td{color:var(--mut);font-variant-numeric:tabular-nums}
+tr:last-child td{border-bottom:none}
+hr{border:none;border-top:1px solid var(--line);margin:30px 0}
+ul,ol{padding-left:24px}
+li{margin:5px 0}
+/* GFM task lists: python-markdown emits literal [ ] / [x], swapped for real boxes below */
+li.task{list-style:none;margin-left:-22px;padding-left:26px;position:relative}
+li.task::before{position:absolute;left:0;top:0;font-family:var(--mono);font-size:13px}
+li.done::before{content:"\2611";color:var(--ok)}
+li.todo::before{content:"\2610";color:var(--dim)}
+li.done{color:var(--dim)}
+img{max-width:100%;height:auto}
+footer{max-width:78ch;margin:52px auto 0;padding-top:16px;border-top:1px solid var(--line);
+ font-size:12.5px;color:var(--dim)}
+.idx{list-style:none;padding:0}
+.idx li{margin:9px 0;padding:12px 15px;background:var(--surface);border:1px solid var(--line);
+ border-radius:9px}
+.idx a{font-size:16px;font-weight:600}
+.idx .meta{font-family:var(--mono);font-size:11.5px;color:var(--dim);margin-top:3px}
+@media print{body{padding:0;font-size:10.5pt}.banner{border-left-width:2px}
+ h2,h3{page-break-after:avoid}pre,.tbl,blockquote{page-break-inside:avoid}}
+</style></head><body><main>
+<div class="banner">
+<b>Generated view — do not edit.</b> This is a rendered copy of <code>TASKS.md</code>;
+edit the markdown and re-run <code>render_docs.py</code>. Gitignored by design (g-rule-14 class A).
+<div class="stamp">source TASKS.md · modified 2026-07-12 03:42 UTC · rendered 2026-08-21 11:41 UTC · commit 88fb169</div>
+</div>
+<h1 id="tasksmd-cs200-c-deep-learning-library">TASKS.md — CS200 C++ Deep Learning Library</h1>
+<blockquote>
+<p>Phase-based task checklist. Update <code>[ ]</code> → <code>[x]</code> as tasks complete.</p>
+</blockquote>
+<hr />
+<h2 id="phase-1-core-foundation">Phase 1: Core Foundation</h2>
+<blockquote>
+<p><strong>Goal</strong>: Library compiles and trains a simple network, matching the C# demo output.</p>
+</blockquote>
+<ul>
+<li class="task done"><strong>1.1</strong> Initialize git repo, create <code>CMakeLists.txt</code> (C++20, <code>add_executable</code>)</li>
+<li class="task done"><strong>1.2</strong> Create <code>.gitignore</code> (build/, .DS_Store, <em>.o, </em>.dSYM)</li>
+<li class="task done"><strong>1.3</strong> Implement <code>AlignedAllocator&lt;T, 128&gt;</code> in <code>include/nn/Core/AlignedAllocator.hpp</code></li>
+<li class="task done"><strong>1.4</strong> Implement <code>Storage</code> class (shared ref-counted storage with AlignedAllocator)</li>
+<li class="task done"><strong>1.5</strong> Implement <code>Tensor</code> class — constructors, shape, strides, offset, indexing, clone, reshape, view</li>
+<li class="task done"><strong>1.6</strong> Implement <code>Backend</code> abstract interface (pure virtual add/sub/mul/div/matmul/applyFunc)</li>
+<li class="task done"><strong>1.7</strong> Implement <code>CPUBackend</code> — scalar (non-SIMD) implementations of all Backend methods</li>
+<li class="task done"><strong>1.8</strong> Wire Tensor operators (+, -, *, /) to delegate through CPUBackend</li>
+<li class="task done"><strong>1.9</strong> Implement <code>Matrix</code> subclass — rows, cols, transpose, identity, rowView, colView, determinant</li>
+<li class="task done"><strong>1.10</strong> Implement <code>matmul()</code> free function (naive triple-loop, through Backend)</li>
+<li class="task done"><strong>1.11</strong> Implement <code>Vector</code> subclass — dimension, dot product, scale, swap</li>
+<li class="task done"><strong>1.12</strong> Implement <code>Layer</code> abstract base class (forward, backward, parameters, training flag)</li>
+<li class="task done"><strong>1.13</strong> Implement <code>Linear</code> layer (weights, bias, Xavier init, forward, backward, parameters)</li>
+<li class="task done"><strong>1.14</strong> Implement <code>Activation</code> layer with Factory Methods: ReLU, Sigmoid, Tanh</li>
+<li class="task done"><strong>1.15</strong> Implement <code>Sequential</code> model (vector of unique_ptr<Layer>, forward, backward, parameters)</li>
+<li class="task done"><strong>1.16</strong> Implement <code>Optimizer</code> abstract base, <code>SGD</code> optimizer (step + zeroGrad)</li>
+<li class="task done"><strong>1.17</strong> Implement <code>DataSample</code> and <code>DataLoader</code> (load, shuffle, index access)</li>
+<li class="task done"><strong>1.18</strong> Implement <code>main.cpp</code> — y=x² regression demo matching C# Program.cs</li>
+<li class="task done"><strong>1.19</strong> Build and test: <code>mkdir build &amp;&amp; cd build &amp;&amp; cmake .. &amp;&amp; make &amp;&amp; ./nn_demo</code></li>
+<li class="task done"><strong>1.20</strong> Verify training converges — loss should decrease over 200 epochs</li>
+<li class="task done"><strong>1.21</strong> Git commit: <code>feat: Phase 1 complete — core foundation</code></li>
+</ul>
+<hr />
+<h2 id="phase-2-bare-metal-performance">Phase 2: Bare-Metal Performance</h2>
+<blockquote>
+<p><strong>Goal</strong>: NEON SIMD, thread pool, tiled matmul. Measurable speedup over Phase 1.</p>
+</blockquote>
+<ul>
+<li class="task done"><strong>2.1</strong> Add NEON SIMD to <code>CPUBackend::add()</code> — <code>float32x4_t</code> with 4-wide vectorization</li>
+<li class="task done"><strong>2.2</strong> Add NEON SIMD to <code>CPUBackend::sub()</code>, <code>mul()</code>, <code>div()</code>, <code>scalarMul()</code></li>
+<li class="task done"><strong>2.3</strong> Add NEON SIMD to <code>CPUBackend::matmul()</code> — inner loop with <code>vfmaq_f32</code> (fused multiply-add)</li>
+<li class="task done"><strong>2.4</strong> Implement tiled matmul in CPUBackend (32×32 block size for L1 cache)</li>
+<li class="task done"><strong>2.5</strong> Implement <code>ThreadPool</code> singleton (std::thread workers, mutex+condvar task queue)</li>
+<li class="task done"><strong>2.6</strong> Add <code>ThreadPool::parallelFor()</code> — splits range across workers</li>
+<li class="task done"><strong>2.7</strong> Integrate parallelFor into CPUBackend for ops with n &gt; 4096</li>
+<li class="task done"><strong>2.8</strong> Implement expression templates: <code>AddExpr&lt;LHS, RHS&gt;</code>, <code>MulExpr</code>, <code>ScalarMulExpr</code></li>
+<li class="task done"><strong>2.9</strong> Wire Tensor operators to return expression templates, evaluate on assignment</li>
+<li class="task done"><strong>2.10</strong> Add benchmark harness in <code>main.cpp</code> — compare Phase 1 vs Phase 2 training time</li>
+<li class="task done"><strong>2.11</strong> Git commit: <code>perf: Phase 2 complete — NEON SIMD + threading</code></li>
+</ul>
+<hr />
+<h2 id="phase-3-design-patterns-features">Phase 3: Design Patterns &amp; Features</h2>
+<blockquote>
+<p><strong>Goal</strong>: Showcase all 13 design patterns. Add autograd, loss functions, advanced layers.</p>
+</blockquote>
+<ul>
+<li class="task done"><strong>3.1</strong> Implement <code>GradFn</code> abstract base class (backward, inputs, name)</li>
+<li class="task done"><strong>3.2</strong> Implement <code>AddBackward</code>, <code>SubBackward</code>, <code>MulBackward</code> GradFn nodes</li>
+<li class="task done">Phase 1: Bare-Metal Matrix Math &amp; Base Structure (CPU)</li>
+<li class="task done">Phase 2: Core Computations (SIMD, ThreadPool, Expression Templates)</li>
+<li class="task done">Phase 3: Autograd Scaffolding &amp; Computational Graph</li>
+<li class="task done"><code>GradFn</code> base and concrete subclasses (e.g., <code>AddBackward</code>, <code>MatMulBackward</code>).</li>
+<li class="task done"><code>Tensor</code> backward hooks and reverse topological sort (<code>Tensor::backward()</code>).</li>
+<li class="task done">Integrate Eager Dual-Dispatch for operations when <code>requiresGrad == true</code>.</li>
+<li class="task done"><strong>3.7</strong> Implement <code>Tensor::backward()</code> — topological sort + reverse traversal</li>
+<li class="task done"><strong>3.8</strong> Implement <code>Loss</code> abstract base class (compute, gradient)</li>
+<li class="task done"><strong>3.9</strong> Implement <code>MSELoss</code> (mean squared error with gradient)</li>
+<li class="task done"><strong>3.10</strong> Implement <code>CrossEntropyLoss</code> (with softmax + log-likelihood)</li>
+<li class="task done"><strong>3.11</strong> Implement <code>Dropout</code> layer (random mask during training, pass-through during eval)</li>
+<li class="task done"><strong>3.12</strong> Implement <code>BatchNorm</code> layer (running mean/var, gamma/beta)</li>
+<li class="task done"><strong>3.13</strong> Implement <code>Adam</code> optimizer (moment estimates, bias correction)</li>
+<li class="task done"><strong>3.14</strong> Implement <code>SequentialBuilder</code> (fluent API: <code>.add&lt;Linear&gt;(1,32).add(Activation::ReLU()).build()</code>)</li>
+<li class="task done"><strong>3.15</strong> Implement <code>TrainingCallback</code> interface + <code>PrintLogger</code> + <code>EarlyStopping</code></li>
+<li class="task done"><strong>3.16</strong> Implement <code>Checkpoint</code> (save/load model weights to binary file)</li>
+<li class="task done"><strong>3.17</strong> Implement <code>Device</code> enum + factory (Device::cpu(), Device::metal())</li>
+<li class="task done"><strong>3.18</strong> Implement <code>DataLoader</code> iterator (<code>begin()</code>/<code>end()</code>, range-for over batches)</li>
+<li class="task done"><strong>3.19</strong> Add <code>LeakyReLU(alpha)</code> and <code>Softmax</code> activation functions</li>
+<li class="task done"><strong>3.20</strong> Update <code>main.cpp</code> — demo all patterns with comments identifying each one</li>
+<li class="task done"><strong>3.21</strong> Verify autograd gradients with numerical gradient check (ε=1e-4)</li>
+<li class="task done"><strong>3.22</strong> Git commit: <code>feat: Phase 3 complete — 13 design patterns + autograd</code></li>
+</ul>
+<hr />
+<h2 id="phase-35-hybrid-module-autograd-integration">Phase 3.5: Hybrid Module-Autograd Integration</h2>
+<blockquote>
+<p><strong>Goal</strong>: Unify manual backward (inside Modules) with tensor autograd (between Modules).
+Entire Sequential containers act as single "big nodes" in the autograd graph, keeping
+hand-optimized backward math internally. Autograd handles gradient routing between modules
+for non-sequential architectures (ResNet, Transformer, GAN, etc.).</p>
+</blockquote>
+<ul>
+<li class="task done"><strong>3.5.1</strong> Enable <code>requiresGrad(true)</code> on <code>Linear</code> weights and bias tensors at construction</li>
+<li class="task done"><strong>3.5.2</strong> Refactor <code>Layer::parameters()</code> to return <code>std::vector&lt;Tensor*&gt;</code> (drop the separate grad pointer)</li>
+<li class="task done"><strong>3.5.3</strong> Implement <code>ModuleBackward</code> GradFn: wraps a Module's manual <code>backward()</code> chain as one autograd node</li>
+<li>Stores saved input + references to all parameter tensors</li>
+<li><code>backward(gradOutput)</code> calls the module's existing backward chain internally</li>
+<li>Accumulates parameter gradients into <code>AutogradMeta::grad</code> (not layer-private fields)</li>
+<li class="task done"><strong>3.5.4</strong> Modify <code>Sequential::forward()</code> to attach <code>ModuleBackward</code> to its output tensor</li>
+<li>Note: We chose the even cleaner "each layer module acts as a node" approach, meaning Sequential is just a container and each layer registers its own node.</li>
+<li class="task done"><strong>3.5.5</strong> Refactor <code>Optimizer</code> to read gradients from <code>param-&gt;grad()</code> (AutogradMeta) instead of separate grad tensor</li>
+<li>Update <code>SGD::step()</code> and <code>zeroGrad()</code> to use unified gradient storage</li>
+<li class="task done"><strong>3.5.6</strong> Implement <code>MSELoss</code> as autograd-aware: returns scalar tensor with <code>MSEBackward</code> GradFn attached</li>
+<li class="task done"><strong>3.5.7</strong> Implement <code>CrossEntropyLoss</code> as autograd-aware GradFn node</li>
+<li class="task done"><strong>3.5.8</strong> Update training loop in <code>main.cpp</code> to use <code>loss.backward()</code> instead of manual <code>model.backward(grad)</code></li>
+<li class="task done"><strong>3.5.9</strong> Remove layer-private <code>weightGrad_</code>, <code>biasGrad_</code>, <code>lastInput_</code> from <code>Linear</code> (cleanup)</li>
+<li>Grads live in <code>AutogradMeta</code></li>
+<li class="task done"><strong>3.5.10</strong> Verify hybrid system: numerical gradient check confirms identical results to old manual system (ε=1e-4)</li>
+<li class="task done"><strong>3.5.11</strong> Demo: ResNet-style skip connection — <code>output = block(x) + x</code> — verify autograd routes gradients through both paths</li>
+<li class="task done"><strong>3.5.12</strong> Git commit: <code>feat: Phase 3.5 complete — hybrid module-autograd integration</code></li>
+</ul>
+<hr />
+<h2 id="phase-4-metal-gpu-acceleration">Phase 4: Metal GPU Acceleration</h2>
+<blockquote>
+<p><strong>Goal</strong>: GPU-accelerated matrix multiplication on Apple M1. CPU vs GPU benchmark.</p>
+</blockquote>
+<ul>
+<li class="task done"><strong>4.1</strong> Create <code>MetalBackend.hpp</code> with PIMPL pattern (hide Objective-C++ behind <code>struct Impl</code>)</li>
+<li class="task done"><strong>4.2</strong> Create <code>MetalBackend.mm</code> — Objective-C++ bridge to Metal API</li>
+<li class="task done"><strong>4.3</strong> Initialize Metal device, command queue, compile pipeline state</li>
+<li class="task done"><strong>4.4</strong> Write <code>matmul.metal</code> compute shader (threadgroup tiling for shared memory)</li>
+<li class="task done"><strong>4.5</strong> Implement <code>MetalBackend::matmul()</code> — allocate buffers, dispatch compute, read results</li>
+<li class="task done"><strong>4.6</strong> Leverage M1 unified memory — use <code>MTLResourceStorageModeShared</code> for zero-copy</li>
+<li class="task done"><strong>4.7</strong> Add elementwise shaders (add, mul, apply) to <code>ops.metal</code></li>
+<li class="task done"><strong>4.8</strong> Wire <code>Device::metal()</code> to create MetalBackend</li>
+<li class="task done"><strong>4.9</strong> Update CMakeLists.txt — compile <code>.mm</code> files, link Metal.framework</li>
+<li class="task done"><strong>4.10</strong> Add CPU vs GPU benchmark in <code>main.cpp</code> (sweep matrix sizes 64–2048)</li>
+<li class="task done"><strong>4.11</strong> Git commit: <code>feat: Phase 4 complete — Metal GPU acceleration</code></li>
+</ul>
+<hr />
+<h2 id="phase-5-convolutional-neural-networks-cnn">Phase 5: Convolutional Neural Networks (CNN)</h2>
+<blockquote>
+<p><strong>Goal</strong>: 2D Spatial convolutions, pooling, and image processing.
+Implements manual optimized backward passes inside leaf Conv modules, keeping
+the autograd graph sparse.</p>
+</blockquote>
+<ul>
+<li class="task todo"><strong>5.1</strong> Implement <code>Conv2d</code> layer (leaf module, parameters: weights, bias, strides, padding, dilation)</li>
+<li class="task todo"><strong>5.2</strong> Implement optimized 2D convolution forward pass (using im2col + gemm / CPUBackend::matmul)</li>
+<li class="task todo"><strong>5.3</strong> Implement Conv2d backward pass (manual backward w.r.t input, weights, bias)</li>
+<li class="task todo"><strong>5.4</strong> Implement <code>MaxPool2d</code> and <code>AvgPool2d</code> layers (forward and manual backward)</li>
+<li class="task todo"><strong>5.5</strong> Implement <code>Flatten</code> layer (reshapes multi-dimensional tensors to 2D for linear layers)</li>
+<li class="task todo"><strong>5.6</strong> Build a simple image classification model (Conv2d -&gt; MaxPool -&gt; Flatten -&gt; Linear -&gt; Softmax)</li>
+<li class="task todo"><strong>5.7</strong> Verify convergence on MNIST dataset with hybrid autograd</li>
+<li class="task todo"><strong>5.8</strong> Git commit: <code>feat: Phase 5 complete — CNN support</code></li>
+</ul>
+<hr />
+<h2 id="phase-6-recurrent-neural-networks-rnn-lstm">Phase 6: Recurrent Neural Networks (RNN &amp; LSTM)</h2>
+<blockquote>
+<p><strong>Goal</strong>: Sequence modeling with hidden states.
+Leverages autograd to route gradients across temporal steps (Backpropagation Through Time)
+while cell updates are computed via manual backward nodes.</p>
+</blockquote>
+<ul>
+<li class="task todo"><strong>6.1</strong> Implement <code>RNNCell</code> layer (leaf module: <code>h_t = tanh(x_t * W_ih + h_{t-1} * W_hh + b)</code>)</li>
+<li class="task todo"><strong>6.2</strong> Implement <code>LSTMCell</code> layer (leaf module: gates f, i, g, o, cell state c_t, hidden state h_t)</li>
+<li class="task todo"><strong>6.3</strong> Implement sequential unrolling helper / loop in custom composite module <code>RNN</code> / <code>LSTM</code></li>
+<li class="task todo"><strong>6.4</strong> Verify that autograd correctly unrolls the computational graph for Backpropagation Through Time (BPTT)</li>
+<li class="task todo"><strong>6.5</strong> Implement a character-level sequence prediction demo in <code>main.cpp</code></li>
+<li class="task todo"><strong>6.6</strong> Git commit: <code>feat: Phase 6 complete — RNN &amp; LSTM sequence modeling</code></li>
+</ul>
+<hr />
+<h2 id="phase-7-transformers-attention-mechanics">Phase 7: Transformers &amp; Attention Mechanics</h2>
+<blockquote>
+<p><strong>Goal</strong>: Scaled dot-product attention, multi-head projections, and normalization.
+Combines manual leaf projection backwords with dynamic autograd attention routing.</p>
+</blockquote>
+<ul>
+<li class="task todo"><strong>7.1</strong> Implement <code>Embedding</code> layer (leaf module, maps token indices to dense vectors)</li>
+<li class="task todo"><strong>7.2</strong> Implement <code>MultiHeadAttention</code> composite module (Linear projections, scaled dot-product attention, transpose, softmax, matmul)</li>
+<li class="task todo"><strong>7.3</strong> Implement causal attention masking for decoder self-attention</li>
+<li class="task todo"><strong>7.4</strong> Implement <code>LayerNorm</code> (Layer Normalization) layer with manual forward and backward</li>
+<li class="task todo"><strong>7.5</strong> Assemble <code>TransformerEncoderLayer</code> and <code>TransformerDecoderLayer</code> (residual connections + feedforward networks)</li>
+<li class="task todo"><strong>7.6</strong> Implement positional encoding (sinusoidal or learned embeddings)</li>
+<li class="task todo"><strong>7.7</strong> Git commit: <code>feat: Phase 7 complete — Multi-head Attention &amp; Transformers</code></li>
+</ul>
+<hr />
+<h2 id="phase-8-large-language-models-llm-inference-optimizations">Phase 8: Large Language Models (LLM) &amp; Inference Optimizations</h2>
+<blockquote>
+<p><strong>Goal</strong>: Generative autoregressive transformer modeling.
+Uses KV-caches and NoGrad scopes to run fast interactive inference.</p>
+</blockquote>
+<ul>
+<li class="task todo"><strong>8.1</strong> Implement key-value (KV) caching inside <code>MultiHeadAttention</code> for fast autoregressive decoding</li>
+<li class="task todo"><strong>8.2</strong> Implement <code>NoGrad</code> scope-guarded inference loop for generating text token-by-token</li>
+<li class="task todo"><strong>8.3</strong> Support loading pre-trained weights from external formats (e.g. converting a tiny PyTorch GPT model to binary checkpoint)</li>
+<li class="task todo"><strong>8.4</strong> Implement top-k and top-p (nucleus) sampling strategies for generation diversity</li>
+<li class="task todo"><strong>8.5</strong> Run a tiny language generation demo (GPT-2 style architecture)</li>
+<li class="task todo"><strong>8.6</strong> Git commit: <code>feat: Phase 8 complete — LLM inference &amp; KV-caching</code></li>
+</ul>
+<hr />
+<h2 id="phase-9-matrix-gaussian-elimination-rl-agent">Phase 9: Matrix Gaussian Elimination RL Agent</h2>
+<blockquote>
+<p><strong>Goal</strong>: Train a DQN agent to perform matrix reduction efficiently with integer shortcuts.</p>
+</blockquote>
+<ul>
+<li class="task done"><strong>9.1</strong> Implement <code>GaussianEliminationEnv</code> supporting arbitrary matrix dimensions</li>
+<li class="task done"><strong>9.2</strong> Implement <code>DQNAgent</code> utilizing our custom neural network library</li>
+<li class="task done"><strong>9.3</strong> Implement Q-learning curriculum training levels</li>
+<li class="task done"><strong>9.4</strong> Add standard Gauss-Jordan solver and step/fraction comparison</li>
+<li class="task done"><strong>9.5</strong> Implement interactive terminal loop for custom matrix input</li>
+<li class="task done"><strong>9.6</strong> Git commit: <code>feat: Phase 9 complete — Gaussian Elimination RL agent</code></li>
+</ul>
+<hr />
+<h2 id="phase-10-poker-reinforcement-learning-agent">Phase 10: Poker Reinforcement Learning Agent</h2>
+<blockquote>
+<p><strong>Goal</strong>: Train a Deep CFR agent via self-play to play Heads-Up Limit Texas Hold'em competitively.</p>
+</blockquote>
+<ul>
+<li class="task done"><strong>10.1</strong> Implement C++20 zero-allocation hand combinations evaluators (<code>std::span</code> + stack raw arrays)</li>
+<li class="task done"><strong>10.2</strong> Implement <code>TexasHoldemEnv</code> card deck, blinds, limit stakes, and round transitions (Pre-flop, Flop, Turn, River)</li>
+<li class="task done"><strong>10.3</strong> Implement partial Fisher-Yates shuffle Monte Carlo equity rollouts and cash-equity round updates</li>
+<li class="task done"><strong>10.4</strong> Create Regret and Policy replay buffers and dual network architectures</li>
+<li class="task done"><strong>10.5</strong> Implement Regret Matching policy calculation and action sampler</li>
+<li class="task done"><strong>10.6</strong> Implement external sampling Monte Carlo rollout traversals</li>
+<li class="task done"><strong>10.7</strong> Verify compilation, baseline evaluations, and interactive heads-up play</li>
+<li class="task done"><strong>10.8</strong> Git commit: <code>feat: Phase 10 complete — Texas Hold'em Deep CFR agent</code></li>
+</ul>
+<hr />
+<h2 id="phase-11-conditional-diffusion-model-ddpm">Phase 11: Conditional Diffusion Model (DDPM)</h2>
+<blockquote>
+<p><strong>Goal</strong>: Train a conditional diffusion model (DDPM) on MNIST with interactive CLI visualization.</p>
+</blockquote>
+<ul>
+<li class="task done"><strong>11.1</strong> Implement <code>DiffusionScheduler</code> for precomputed beta/alpha noise schedules</li>
+<li class="task done"><strong>11.2</strong> Implement <code>ConditionalDiffusionModel</code> with sinusoidal time embeddings and one-hot class embeddings</li>
+<li class="task done"><strong>11.3</strong> Implement batch noising on the CPU during DataLoader batch preparation</li>
+<li class="task done"><strong>11.4</strong> Implement interactive training loop with graceful interrupt (SIGINT / Ctrl+C) and progress previews</li>
+<li class="task done"><strong>11.5</strong> Implement step-by-step console denoising visualization (ASCII art progress)</li>
+<li class="task done"><strong>11.6</strong> Implement custom sequence generation (e.g. 2026) stitched into PNG via Python helper</li>
+<li class="task done"><strong>11.7</strong> Git commit: <code>feat: Phase 11 complete — MNIST Conditional Diffusion Model</code></li>
+</ul>
+<footer>Rendered view of <code>TASKS.md</code> for <strong>NeuralNetwork (CS200-Cpp)</strong> ·
+self-contained, opens offline · <a href="./index.html">all rendered docs</a></footer>
+</main></body></html>

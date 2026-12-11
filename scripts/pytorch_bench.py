@@ -82,23 +82,25 @@ def run_matmul(device):
     results = {}
     sizes = [128, 256, 512, 1024]
     
-    # Warmup
-    A = torch.ones((128, 128), device=device)
-    B = torch.ones((128, 128), device=device)
-    for _ in range(5):
-        _ = torch.matmul(A, B)
-    if device.type == 'mps':
-        torch.mps.synchronize()
-        
     for size in sizes:
         A = torch.full((size, size), 1.5, dtype=torch.float32, device=device)
         B = torch.full((size, size), 2.5, dtype=torch.float32, device=device)
-        iters = 2 if size >= 1024 else 5
-        
+
+        # Warm up AT THIS SHAPE. MPS compiles/specialises a kernel per shape on
+        # first use; warming up only at 128x128 (as this script used to) leaves
+        # that compilation inside the timed region for every other size. With
+        # the old iters=2 at 1024 it inflated the MPS result by roughly 17x.
+        for _ in range(10):
+            _ = torch.matmul(A, B)
+        if device.type == 'mps':
+            torch.mps.synchronize()
+
+        iters = 20 if size >= 1024 else 50
+
         # Synchronize before starting timer
         if device.type == 'mps':
             torch.mps.synchronize()
-            
+
         t0 = time.perf_counter()
         for _ in range(iters):
             C = torch.matmul(A, B)
@@ -122,20 +124,22 @@ def run_vae(device):
     model = VAE(784, 16).to(device)
     optimizer = torch.optim.Adam(model.parameters(), lr=0.005)
     
-    # Warmup
+    # Warmup: 10 full steps so every forward AND backward kernel shape is
+    # compiled and cached before timing. A single step is not enough on MPS.
     model.train()
-    optimizer.zero_grad()
-    recon, mu, logvar = model.forward_vae(X)
-    loss_recon = 0.5 * F.mse_loss(recon, X, reduction='mean')
-    kld = -0.5 * torch.sum(1.0 + logvar - mu.pow(2) - logvar.exp())
-    loss_kld = beta * kld / 512.0
-    tLoss = loss_recon + loss_kld
-    tLoss.backward()
-    optimizer.step()
+    for _ in range(10):
+        optimizer.zero_grad()
+        recon, mu, logvar = model.forward_vae(X)
+        loss_recon = 0.5 * F.mse_loss(recon, X, reduction='mean')
+        kld = -0.5 * torch.sum(1.0 + logvar - mu.pow(2) - logvar.exp())
+        loss_kld = beta * kld / 512.0
+        tLoss = loss_recon + loss_kld
+        tLoss.backward()
+        optimizer.step()
     if device.type == 'mps':
         torch.mps.synchronize()
-        
-    vae_iters = 3
+
+    vae_iters = 30
     
     # 1. Forward + Loss benchmark
     model.train()

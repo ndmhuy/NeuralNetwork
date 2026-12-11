@@ -59,15 +59,17 @@ Tensor Linear::forward(const Tensor& input) {
 
     // Add bias (broadcast across batch dimension)
     // bias_ is [1 x out], output is [batch x out]
-    int batch = output.shape()[0];
-    int outSize = output.shape()[1];
+    // Broadcast the bias over the batch in a single pass. This used to make one
+    // backend->add() call PER ROW -- 512 dispatches for a batch of 512, each
+    // moving only `outSize` floats. One loop over the whole output is both
+    // fewer calls and better locality.
+    const int batch = output.shape()[0];
+    const int outSize = output.shape()[1];
     float* outPtr = output.rawData();
     const float* biasPtr = bias_.rawData();
     for (int i = 0; i < batch; ++i) {
-        Device::activeBackend()->add(
-            std::span<const float>(outPtr + i * outSize, outSize),
-            std::span<const float>(biasPtr, outSize),
-            std::span<float>(outPtr + i * outSize, outSize));
+        float* row = outPtr + static_cast<std::size_t>(i) * outSize;
+        for (int j = 0; j < outSize; ++j) row[j] += biasPtr[j];
     }
 
     // Attach autograd node: capture this->backward() into the graph

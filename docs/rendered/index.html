@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rendered docs — NeuralNetwork (CS200-Cpp)</title>
+<style>
+:root{--bg:#fcfcfd;--surface:#fff;--line:#e4e4e9;--tx:#18181b;--mut:#52525b;--dim:#8b8b94;
+ --accent:#2563eb;--accent-soft:#eff4ff;--ok:#15803d;--warn:#b45309;--code:#f4f4f6;
+ --ui:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
+ --mono:ui-monospace,'SF Mono',Menlo,monospace}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1013;--surface:#17181c;
+ --line:#2a2c33;--tx:#ececef;--mut:#a1a1aa;--dim:#71717a;--accent:#7ba2ff;--accent-soft:#1a2036;
+ --ok:#4ade80;--warn:#fbbf24;--code:#1d1f24}}
+:root[data-theme="dark"]{--bg:#0f1013;--surface:#17181c;--line:#2a2c33;--tx:#ececef;--mut:#a1a1aa;
+ --dim:#71717a;--accent:#7ba2ff;--accent-soft:#1a2036;--ok:#4ade80;--warn:#fbbf24;--code:#1d1f24}
+*{box-sizing:border-box}
+html{background:var(--bg);scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:var(--ui);font-size:15.5px;
+ line-height:1.68;padding:38px 20px 80px}
+main{max-width:78ch;margin:0 auto}
+.banner{background:var(--accent-soft);border:1px solid var(--line);border-left:3px solid var(--accent);
+ border-radius:0 9px 9px 0;padding:11px 15px;margin:0 0 26px;font-size:13px;color:var(--mut)}
+.banner b{color:var(--accent)}
+.banner code{background:transparent;border:none;padding:0;color:var(--tx)}
+.stamp{font-family:var(--mono);font-size:11.5px;color:var(--dim);margin-top:5px}
+h1{font-size:clamp(25px,4.5vw,34px);line-height:1.15;letter-spacing:-.021em;margin:0 0 14px;
+ text-wrap:balance}
+h2{font-size:21px;margin:38px 0 10px;letter-spacing:-.012em;padding-bottom:6px;
+ border-bottom:1px solid var(--line)}
+h3{font-size:17.5px;margin:26px 0 7px}
+h4,h5,h6{font-size:15px;margin:20px 0 6px;color:var(--mut);text-transform:none}
+p,li{color:var(--mut)}
+strong{color:var(--tx);font-weight:600}
+a{color:var(--accent);text-decoration:none;border-bottom:1px solid transparent}
+a:hover,a:focus-visible{border-bottom-color:currentColor}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:3px}
+code{font-family:var(--mono);font-size:.87em;background:var(--code);padding:1.5px 5px;
+ border-radius:4px;border:1px solid var(--line)}
+pre{background:var(--code);border:1px solid var(--line);border-radius:9px;padding:13px 15px;
+ overflow-x:auto;margin:14px 0}
+pre code{background:none;border:none;padding:0;font-size:13px;line-height:1.58}
+blockquote{margin:14px 0;padding:10px 16px;border-left:2px solid var(--warn);background:var(--surface);
+ border-radius:0 7px 7px 0;color:var(--mut)}
+blockquote p:first-child{margin-top:0}blockquote p:last-child{margin-bottom:0}
+table{border-collapse:collapse;width:100%;font-size:13.5px;margin:0}
+.tbl{overflow-x:auto;border:1px solid var(--line);border-radius:9px;margin:15px 0}
+th,td{text-align:left;padding:8px 13px;border-bottom:1px solid var(--line)}
+th{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--dim);font-weight:650;
+ background:var(--code)}
+td{color:var(--mut);font-variant-numeric:tabular-nums}
+tr:last-child td{border-bottom:none}
+hr{border:none;border-top:1px solid var(--line);margin:30px 0}
+ul,ol{padding-left:24px}
+li{margin:5px 0}
+/* GFM task lists: python-markdown emits literal [ ] / [x], swapped for real boxes below */
+li.task{list-style:none;margin-left:-22px;padding-left:26px;position:relative}
+li.task::before{position:absolute;left:0;top:0;font-family:var(--mono);font-size:13px}
+li.done::before{content:"\2611";color:var(--ok)}
+li.todo::before{content:"\2610";color:var(--dim)}
+li.done{color:var(--dim)}
+img{max-width:100%;height:auto}
+footer{max-width:78ch;margin:52px auto 0;padding-top:16px;border-top:1px solid var(--line);
+ font-size:12.5px;color:var(--dim)}
+.idx{list-style:none;padding:0}
+.idx li{margin:9px 0;padding:12px 15px;background:var(--surface);border:1px solid var(--line);
+ border-radius:9px}
+.idx a{font-size:16px;font-weight:600}
+.idx .meta{font-family:var(--mono);font-size:11.5px;color:var(--dim);margin-top:3px}
+@media print{body{padding:0;font-size:10.5pt}.banner{border-left-width:2px}
+ h2,h3{page-break-after:avoid}pre,.tbl,blockquote{page-break-inside:avoid}}
+</style></head><body><main>
+<h1>Rendered docs</h1>
+<div class="banner"><b>NeuralNetwork (CS200-Cpp)</b> — reading views of this project's markdown working docs.
+The markdown files remain the source of truth; these are regenerated, never edited.
+<div class="stamp">rendered 2026-08-21 11:41 UTC</div></div>
+<ul class="idx"><li><a href="./README.html">README</a><div class="meta">from README.md · 10,138 bytes</div></li>
+<li><a href="./TASKS.html">TASKS</a><div class="meta">from TASKS.md · 14,478 bytes</div></li>
+<li><a href="./implementation_plan.html">implementation plan</a><div class="meta">from implementation_plan.md · 4,682 bytes</div></li>
+<li><a href="./plan_reviewing.html">plan reviewing</a><div class="meta">from plan_reviewing.md · 13,317 bytes</div></li>
+<li><a href="./walkthrough.html">walkthrough</a><div class="meta">from walkthrough.md · 4,311 bytes</div></li>
+<li><a href="./benchmark_results.html">benchmark results</a><div class="meta">from benchmark_results.md · 9,820 bytes</div></li></ul>
+<footer>Regenerated by <code>scripts/render_docs.py</code> · g-rule-14 class A · gitignored</footer>
+</main></body></html>

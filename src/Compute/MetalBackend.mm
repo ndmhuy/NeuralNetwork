@@ -1,5 +1,14 @@
 #include "nn/Compute/MetalBackend.hpp"
 #include "nn/Compute/CPUBackend.hpp"
+
+// Prefer the shader blob embedded at build time; __has_include keeps this
+// translation unit compilable outside the CMake build too.
+#if __has_include("nn_metal_shaders.h")
+#include "nn_metal_shaders.h"
+#define NN_HAVE_EMBEDDED_METAL_SHADERS 1
+#else
+#define NN_HAVE_EMBEDDED_METAL_SHADERS 0
+#endif
 #include <Metal/Metal.h>
 #include <Foundation/Foundation.h>
 #include <stdexcept>
@@ -13,6 +22,24 @@ namespace nn {
 struct MetalBackendImpl {
     id<MTLDevice> device;
     id<MTLCommandQueue> commandQueue;
+
+    // Grow-only buffer pool for matmul.
+    //
+    // newBufferWithBytes allocates a fresh MTLBuffer on EVERY call. In a
+    // training loop the same shapes recur thousands of times, so the allocation
+    // is pure waste. These are reused and only reallocated when a larger one is
+    // needed. See docs/OPTIMIZATION_NOTES.md, "Lesson 8".
+    id<MTLBuffer> poolA = nil;
+    id<MTLBuffer> poolB = nil;
+    id<MTLBuffer> poolC = nil;
+
+    // Returns a buffer of at least `bytes`, reallocating only on growth.
+    id<MTLBuffer> pooled(id<MTLBuffer> __strong* slot, NSUInteger bytes) {
+        if (*slot == nil || [*slot length] < bytes) {
+            *slot = [device newBufferWithLength:bytes options:MTLResourceStorageModeShared];
+        }
+        return *slot;
+    }
     id<MTLComputePipelineState> addPSO;
     id<MTLComputePipelineState> subPSO;
     id<MTLComputePipelineState> mulPSO;
@@ -48,15 +75,29 @@ struct MetalBackendImpl {
         NSError* error = nil;
         id<MTLLibrary> defaultLibrary = nil;
 
-        // Try compiling from .metal source files at runtime first (always up-to-date)
+        // Shader source resolution, in order:
+        //   1. the blob embedded at build time (CWD-independent, always current)
+        //   2. .metal files on disk, searched relative to the working directory
+        //   3. a precompiled default.metallib
+        //
+        // (2) alone used to be the only path, which meant running a binary from
+        // any directory other than the repo root or build/ silently lost the GPU.
         std::string shaderSource = "";
+        bool loadedSource = false;
+
+#if NN_HAVE_EMBEDDED_METAL_SHADERS
+        shaderSource = kEmbeddedMetalShaderSource;
+        loadedSource = !shaderSource.empty();
+#endif
+
         std::vector<std::string> shaderNames = {"matmul.metal", "ops.metal"};
-        bool loadedSource = true;
         std::vector<std::string> searchPaths = {
             "src/Compute/",
             "../src/Compute/",
             "../../src/Compute/"
         };
+        if (!loadedSource) {
+        loadedSource = true;
         for (const auto& name : shaderNames) {
             bool found = false;
             for (const auto& path : searchPaths) {
@@ -74,6 +115,7 @@ struct MetalBackendImpl {
                 break;
             }
         }
+        }  // end on-disk fallback
 
         if (loadedSource) {
             NSString* sourceNSString = [NSString stringWithUTF8String:shaderSource.c_str()];
@@ -249,21 +291,31 @@ struct MetalBackendImpl {
 
             [computeEncoder setComputePipelineState:matmulPSO];
 
-            id<MTLBuffer> bufferA = [device newBufferWithBytes:A length:M * K * sizeof(float) options:MTLResourceStorageModeShared];
-            id<MTLBuffer> bufferB = [device newBufferWithBytes:B length:K * N * sizeof(float) options:MTLResourceStorageModeShared];
-            id<MTLBuffer> bufferC = [device newBufferWithLength:M * N * sizeof(float) options:MTLResourceStorageModeShared];
+            // Reuse pooled buffers rather than allocating three per call.
+            const NSUInteger bytesA = (NSUInteger)M * K * sizeof(float);
+            const NSUInteger bytesB = (NSUInteger)K * N * sizeof(float);
+            const NSUInteger bytesC = (NSUInteger)M * N * sizeof(float);
+            id<MTLBuffer> bufferA = pooled(&poolA, bytesA);
+            id<MTLBuffer> bufferB = pooled(&poolB, bytesB);
+            id<MTLBuffer> bufferC = pooled(&poolC, bytesC);
+            memcpy([bufferA contents], A, bytesA);
+            memcpy([bufferB contents], B, bytesB);
 
             [computeEncoder setBuffer:bufferA offset:0 atIndex:0];
             [computeEncoder setBuffer:bufferB offset:0 atIndex:1];
             [computeEncoder setBuffer:bufferC offset:0 atIndex:2];
-            
+
             uint32_t dims[3] = { (uint32_t)M, (uint32_t)K, (uint32_t)N };
             [computeEncoder setBytes:dims length:sizeof(dims) atIndex:3];
 
-            MTLSize threadgroupSize = MTLSizeMake(16, 16, 1);
-            MTLSize gridSize = MTLSizeMake((N + 15) / 16 * 16, (M + 15) / 16 * 16, 1);
+            // The register-tiled kernel has one threadgroup of 256 threads produce
+            // a 64x64 tile of C, so the grid is counted in TILES, not elements.
+            // dispatchThreadgroups (not dispatchThreads) because the kernel reads
+            // threadgroup_position_in_grid and handles its own edge bounds.
+            MTLSize threadgroupSize = MTLSizeMake(256, 1, 1);
+            MTLSize gridSize = MTLSizeMake((N + 63) / 64, (M + 63) / 64, 1);
 
-            [computeEncoder dispatchThreads:gridSize threadsPerThreadgroup:threadgroupSize];
+            [computeEncoder dispatchThreadgroups:gridSize threadsPerThreadgroup:threadgroupSize];
             [computeEncoder endEncoding];
 
             [commandBuffer commit];
